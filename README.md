@@ -61,4 +61,19 @@ npm run build    # type-check + production bundle in dist/
 npm run preview  # serve production PWA build on http://localhost:4173
 ```
 
+## Optional: Package as Native Android APK / AAB (Capacitor)
+
+A ready-to-use `capacitor.config.ts` is included (`appId: com.mohannadgamal.aura`, `webDir: dist`). To wrap Aura in Android Studio:
+
+```bash
+npm install -D @capacitor/cli
+npm install @capacitor/core @capacitor/android
+npm run build
+npx cap add android
+npx cap sync android
+npx cap open android
+```
+
+From Android Studio, choose **Build → Build Bundle(s) / APK(s) → Build APK(s)** (or **Signed Bundle / APK** for Play Store `.aab`).
+
 To test on an Android phone over your local network, serve over HTTPS (required by browsers for Service Workers and install prompts outside `localhost`), or deploy the `dist/` folder to any static HTTPS host.

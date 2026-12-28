@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowUpDown,
   Copy,
   Disc3,
@@ -29,6 +30,7 @@ export const MusicLibraryPage: React.FC = () => {
     openImportModal,
     removeDuplicates,
     toggleShuffle,
+    setActiveTab,
     musicSubTabHint,
     setSearchModalOpen,
     isInstalled,
@@ -114,11 +116,20 @@ export const MusicLibraryPage: React.FC = () => {
         className="flex items-center justify-between gap-2"
         style={{ paddingTop: 'max(14px, var(--safe-top))' }}
       >
-        <div>
-          <h1 className="text-[22px] font-bold text-[var(--text)] tracking-tight leading-none">{tr('music')}</h1>
-          <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
-            {tracks.length} tracks • {formatBytes(tracks.reduce((s, t) => s + t.fileSize, 0))}
-          </p>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            onClick={() => setActiveTab('home')}
+            aria-label={tr('back')}
+            className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--bg-subtle)] text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-[20px] font-bold text-[var(--text)] tracking-tight leading-none truncate">{tr('music')}</h1>
+            <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
+              {tracks.length} tracks • {formatBytes(tracks.reduce((s, t) => s + t.fileSize, 0))}
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
           {linkedFolders.length > 0 && (

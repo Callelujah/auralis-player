@@ -1,6 +1,5 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
-import { BottomNav } from './components/BottomNav';
 import { MiniPlayer } from './components/MiniPlayer';
 import { FullPlayer } from './components/FullPlayer';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
@@ -27,11 +26,8 @@ const AppShell: React.FC = () => {
         ? 'app-bg-aurora'
         : 'app-bg-gradient';
 
-  const bottomPad = currentTrack
-    ? settings.appearance.navLayout === 'docked'
-      ? 'pb-40'
-      : 'pb-44'
-    : 'pb-28';
+  // No bottom navigation bar — only reserve space for the floating Mini-Player when active
+  const bottomPad = currentTrack ? 'pb-24' : 'pb-10';
 
   if (!ready) {
     return (
@@ -64,8 +60,8 @@ const AppShell: React.FC = () => {
         {activeTab === 'settings' && <SettingsPage />}
       </main>
 
+      {/* Unobstructed Floating Mini-Player (no bottom nav bar beneath it) */}
       <MiniPlayer />
-      <BottomNav />
 
       {/* Fullscreen & Overlay Modals */}
       <FullPlayer />

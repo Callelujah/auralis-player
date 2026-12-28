@@ -12,29 +12,23 @@ export const MiniPlayer: React.FC = () => {
     togglePlay,
     playNext,
     setPlayerOpen,
-    settings,
   } = useApp();
 
   if (!currentTrack) return null;
 
   const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
-  const isDocked = settings.appearance.navLayout === 'docked';
 
   return (
     <div
       className="fixed inset-x-0 z-40 px-3.5 pointer-events-none animate-slide-up"
       style={{
-        bottom: isDocked
-          ? 'calc(70px + var(--safe-bottom))'
-          : settings.appearance.navLayout === 'compact'
-            ? 'calc(72px + var(--safe-bottom))'
-            : 'calc(80px + var(--safe-bottom))',
+        bottom: 'max(14px, var(--safe-bottom))',
       }}
     >
       <div
         role="region"
         aria-label="Mini player"
-        className="pointer-events-auto relative mx-auto max-w-md h-[54px] rounded-full shadow-[var(--shadow-float)] border border-[var(--border-strong)] glass flex items-center"
+        className="pointer-events-auto relative mx-auto max-w-md h-[56px] rounded-full shadow-[var(--shadow-float)] border border-[var(--border-strong)] glass flex items-center"
       >
         {/* Inner clip for subtle bottom hairline progress */}
         <div className="pointer-events-none absolute inset-0 rounded-full overflow-hidden">
@@ -49,7 +43,7 @@ export const MiniPlayer: React.FC = () => {
         {/* Circular rotating vinyl/artwork disc on start edge */}
         <div
           onClick={() => setPlayerOpen(true)}
-          className="relative z-10 -ms-0.5 w-[56px] h-[56px] rounded-full p-[5px] shrink-0 cursor-pointer shadow-lg ring-1 ring-white/15 flex items-center justify-center"
+          className="relative z-10 -ms-0.5 w-[58px] h-[58px] rounded-full p-[5px] shrink-0 cursor-pointer shadow-lg ring-1 ring-white/15 flex items-center justify-center"
           style={{
             background:
               'repeating-radial-gradient(circle, #18181b 0px, #18181b 2px, #27272e 3px, #111115 4px)',

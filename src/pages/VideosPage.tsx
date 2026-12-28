@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   Download,
   Eye,
   EyeOff,
@@ -18,6 +19,7 @@ export const VideosPage: React.FC = () => {
     videos,
     openVideo,
     openImportModal,
+    setActiveTab,
     toggleFavoriteVideo,
     toggleHiddenVideo,
     deleteVideo,
@@ -51,12 +53,21 @@ export const VideosPage: React.FC = () => {
         className="flex items-center justify-between gap-2"
         style={{ paddingTop: 'max(14px, var(--safe-top))' }}
       >
-        <div>
-          <h1 className="text-[22px] font-bold text-[var(--text)] tracking-tight leading-none">{tr('videos')}</h1>
-          <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
-            {videos.filter((v) => !v.hidden).length} visible
-            {hiddenCount > 0 ? ` • ${hiddenCount} hidden` : ''}
-          </p>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <button
+            onClick={() => setActiveTab('home')}
+            aria-label={tr('back')}
+            className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--bg-subtle)] text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-[20px] font-bold text-[var(--text)] tracking-tight leading-none truncate">{tr('videos')}</h1>
+            <p className="text-[11px] text-[var(--text-muted)] mt-1 tabular-nums">
+              {videos.filter((v) => !v.hidden).length} visible
+              {hiddenCount > 0 ? ` • ${hiddenCount} hidden` : ''}
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
           <button

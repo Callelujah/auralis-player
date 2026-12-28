@@ -70,6 +70,7 @@ export const SettingsPage: React.FC = () => {
     updateLyricsSettings,
     updateOnlineSettings,
     setLanguage,
+    setActiveTab,
     setCacheOfflineCopies,
     setEqModalOpen,
     removeDuplicates,
@@ -295,13 +296,25 @@ export const SettingsPage: React.FC = () => {
 
     return (
       <div className="px-4 max-w-2xl mx-auto space-y-4 pb-8 animate-fade-in">
-        <header style={{ paddingTop: 'max(14px, var(--safe-top))' }}>
-          <h1 className="text-[22px] font-bold text-[var(--text)] tracking-tight leading-none">
-            {tr('settings')}
-          </h1>
-          <p className="text-[11px] text-[var(--text-muted)] mt-1">
-            {tr('appName')} v{APP_VERSION} • {tr('developedBy')}
-          </p>
+        <header
+          className="flex items-center gap-2.5"
+          style={{ paddingTop: 'max(14px, var(--safe-top))' }}
+        >
+          <button
+            onClick={() => setActiveTab('home')}
+            aria-label={tr('back')}
+            className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--bg-subtle)] text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-[20px] font-bold text-[var(--text)] tracking-tight leading-none">
+              {tr('settings')}
+            </h1>
+            <p className="text-[11px] text-[var(--text-muted)] mt-1 truncate">
+              {tr('appName')} v{APP_VERSION} • {tr('developedBy')}
+            </p>
+          </div>
         </header>
 
         {/* Compact Permanent Install App Banner */}
@@ -611,16 +624,9 @@ export const SettingsPage: React.FC = () => {
               onChange={(v) => updateAppearance({ artworkShape: v as typeof app.artworkShape })}
             />
 
-            <SegmentedRow
-              label="Navigation Layout"
-              value={app.navLayout}
-              options={[
-                { id: 'pill', label: 'Pill' },
-                { id: 'docked', label: 'Docked' },
-                { id: 'compact', label: 'Compact' },
-              ]}
-              onChange={(v) => updateAppearance({ navLayout: v as typeof app.navLayout })}
-            />
+            <div className="p-3 rounded-xl bg-[var(--bg-subtle)] text-[11px] text-[var(--text-secondary)]">
+              <strong className="text-[var(--text)]">Clean Fullscreen Layout:</strong> The bottom navigation bar is hidden so the floating vinyl mini-player stays completely unobstructed. Navigate via Home shortcut cards, tabs, and the top quick controls menu.
+            </div>
 
             <SegmentedRow
               label="Animation Intensity"
@@ -1133,7 +1139,7 @@ export const SettingsPage: React.FC = () => {
             <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold text-[var(--text)]">Service Worker & App Shell</p>
-                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.1.1</p>
+                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.1.2</p>
               </div>
               <button
                 onClick={handleCheckUpdates}
