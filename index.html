@@ -15,6 +15,14 @@
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
     <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192.png" />
     <title>Aura — Music & Video Player</title>
+    <script>
+      // Capture beforeinstallprompt immediately before React mounts so it is never missed
+      window.__auraDeferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__auraDeferredPrompt = e;
+      });
+    </script>
   </head>
   <body>
     <div id="root"></div>

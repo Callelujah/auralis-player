@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'aura-v2.1.0';
+const CACHE_VERSION = 'aura-v2.1.1';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -16,9 +16,13 @@ const APP_SHELL_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(APP_SHELL_CACHE).then((cache) =>
-      cache.addAll(APP_SHELL_ASSETS).catch(() => {
-        // Ignore individual asset failure during install
-      })
+      Promise.all(
+        APP_SHELL_ASSETS.map((asset) =>
+          fetch(asset, { cache: 'no-store' })
+            .then((res) => (res && res.ok ? cache.put(asset, res) : null))
+            .catch(() => null)
+        )
+      )
     )
   );
   self.skipWaiting();
@@ -49,44 +53,70 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never intercept blob/data/media range requests or cross-origin streams
-  if (
-    url.protocol !== 'http:' &&
-    url.protocol !== 'https:'
-  ) {
-    return;
-  }
+  // Never intercept blob/data/media range requests or cross-origin requests
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   if (request.headers.has('range')) return;
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: network-first, fallback to cached index.html
-  if (request.mode === 'navigate') {
+  // Never cache sw.js itself so browsers always detect new deployments
+  if (url.pathname === '/sw.js') return;
+
+  // Network-first (no-store) for HTML navigations, manifest, and icons so deploys never go stale
+  const isFreshResource =
+    request.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname === '/index.html' ||
+    url.pathname === '/manifest.webmanifest' ||
+    url.pathname.startsWith('/icons/');
+
+  if (isFreshResource) {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
-          const clone = response.clone();
-          caches.open(APP_SHELL_CACHE).then((cache) => cache.put('/index.html', clone));
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(APP_SHELL_CACHE).then((cache) => {
+              cache.put(request.mode === 'navigate' ? '/index.html' : request, clone);
+            });
+          }
           return response;
         })
-        .catch(() => caches.match('/index.html').then((r) => r || caches.match('/')))
+        .catch(() =>
+          caches.match(request).then((cached) =>
+            cached || (request.mode === 'navigate' ? caches.match('/index.html').then((r) => r || caches.match('/')) : undefined)
+          )
+        )
     );
     return;
   }
 
-  // Static assets: stale-while-revalidate
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
+  // Hashed immutable Vite build assets: cache-first, fallback to network
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
           if (response && response.status === 200 && response.type === 'basic') {
             const clone = response.clone();
             caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, clone));
           }
           return response;
-        })
-        .catch(() => cached);
+        });
+      })
+    );
+    return;
+  }
 
-      return cached || networkFetch;
-    })
+  // Other same-origin static files: network-first with cache fallback
+  event.respondWith(
+    fetch(request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });

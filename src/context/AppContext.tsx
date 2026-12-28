@@ -50,17 +50,23 @@ import {
   scanDirectoryHandle,
   type ImportedFileEntry,
 } from '../services/mediaImporter';
+import {
+  clearDeferredPrompt,
+  getDeferredPrompt,
+  initGlobalInstallCapture,
+  isStandaloneMode,
+  subscribeAppInstalled,
+  subscribeDeferredPrompt,
+  type BeforeInstallPromptEvent,
+} from '../services/pwaInstall';
 import { t } from '../i18n/translations';
+
+export type { BeforeInstallPromptEvent };
 
 export interface ToastMessage {
   id: number;
   text: string;
   tone: 'info' | 'success' | 'error';
-}
-
-export interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
 interface ImportProgress {
@@ -250,8 +256,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [addToPlaylistTrack, setAddToPlaylistTrack] = useState<MediaTrack | null>(null);
   const [eqModalOpen, setEqModalOpen] = useState(false);
 
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(() =>
+    getDeferredPrompt()
+  );
+  const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(getDeferredPrompt());
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => isStandaloneMode());
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -349,33 +358,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [resolvedTheme, settings.appearance, settings.language, currentTrack]);
 
-  // Listen to system dark mode, online/offline, PWA install prompt
+  // Listen to system dark mode, online/offline, standalone display-mode, and global PWA install prompt
   useEffect(() => {
+    initGlobalInstallCapture();
+
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const onMq = (e: MediaQueryListEvent) => setSystemDark(e.matches);
     mq.addEventListener('change', onMq);
+
+    const standaloneMq = window.matchMedia('(display-mode: standalone)');
+    const updateStandalone = () => setIsInstalled(isStandaloneMode());
+    updateStandalone();
+    standaloneMq.addEventListener('change', updateStandalone);
 
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
 
-    const standalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone === true;
-    setIsInstalled(standalone);
+    // Hydrate any beforeinstallprompt captured before React mounted
+    const existingPrompt = getDeferredPrompt();
+    if (existingPrompt) {
+      deferredPromptRef.current = existingPrompt;
+      setInstallPrompt(existingPrompt);
+    }
 
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    const onAppInstalled = () => {
-      setIsInstalled(true);
+    const unsubPrompt = subscribeDeferredPrompt((prompt) => {
+      deferredPromptRef.current = prompt;
+      setInstallPrompt(prompt);
+    });
+
+    const unsubInstalled = subscribeAppInstalled(() => {
+      deferredPromptRef.current = null;
       setInstallPrompt(null);
-      notify('Aura installed successfully!', 'success');
-    };
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    window.addEventListener('appinstalled', onAppInstalled);
+      const nowStandalone = isStandaloneMode();
+      setIsInstalled(nowStandalone);
+      notify(
+        nowStandalone
+          ? 'Aura installed and running in standalone mode!'
+          : 'Aura installed! Launch it from your home screen.',
+        'success'
+      );
+    });
 
     // Handle shortcut query param ?tab=...
     const tabParam = new URLSearchParams(window.location.search).get('tab') as NavTab | null;
@@ -385,10 +409,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     return () => {
       mq.removeEventListener('change', onMq);
+      standaloneMq.removeEventListener('change', updateStandalone);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
-      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-      window.removeEventListener('appinstalled', onAppInstalled);
+      unsubPrompt();
+      unsubInstalled();
     };
   }, [notify]);
 
@@ -1048,26 +1073,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const triggerInstall = useCallback(async () => {
-    if (isInstalled) {
-      notify('Aura is already installed as an app.', 'info');
+    if (isStandaloneMode()) {
+      setIsInstalled(true);
+      notify('Aura is already running as an installed app.', 'info');
       return;
     }
-    if (!installPrompt) {
+
+    const promptEvent = deferredPromptRef.current || getDeferredPrompt();
+    if (!promptEvent) {
       setInstallGuideOpen(true);
       return;
     }
+
     try {
-      await installPrompt.prompt();
-      const res = await installPrompt.userChoice;
-      if (res.outcome === 'accepted') {
-        setInstallPrompt(null);
-      } else {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      // Clear prompt unconditionally — BeforeInstallPromptEvent can only be used once
+      deferredPromptRef.current = null;
+      clearDeferredPrompt();
+      setInstallPrompt(null);
+
+      if (choice.outcome !== 'accepted') {
         setInstallGuideOpen(true);
       }
     } catch {
+      deferredPromptRef.current = null;
+      clearDeferredPrompt();
+      setInstallPrompt(null);
       setInstallGuideOpen(true);
     }
-  }, [installPrompt, isInstalled, notify]);
+  }, [notify]);
 
   const wipeAllData = useCallback(async () => {
     audioEngine.stopAndClear();
