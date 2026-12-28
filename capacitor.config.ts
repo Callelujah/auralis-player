@@ -1,10 +1,10 @@
 /**
  * Capacitor Android Wrapper Configuration for Aura
- * Ready for optional native Android APK / AAB packaging without affecting the Vite PWA build.
+ * Used automatically by GitHub Actions (.github/workflows/build-android-apk.yml)
+ * to build the installable Aura.apk without requiring Android Studio locally.
  *
- * Setup steps (run in a local terminal with Node.js & Android Studio installed):
- *   npm install -D @capacitor/cli
- *   npm install @capacitor/core @capacitor/android
+ * Manual local build (requires Node.js, JDK 21, and Android Studio):
+ *   npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
  *   npm run build
  *   npx cap add android
  *   npx cap sync android
@@ -14,11 +14,12 @@ const config = {
   appId: 'com.mohannadgamal.aura',
   appName: 'Aura',
   webDir: 'dist',
-  bundledWebRuntime: false,
   backgroundColor: '#090B12',
   android: {
     allowMixedContent: true,
     backgroundColor: '#090B12',
+    captureInput: true,
+    webContentsDebuggingEnabled: false,
     buildOptions: {
       releaseType: 'APK',
     },
@@ -28,7 +29,7 @@ const config = {
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 1200,
+      launchShowDuration: 900,
       backgroundColor: '#090B12',
       showSpinner: false,
     },

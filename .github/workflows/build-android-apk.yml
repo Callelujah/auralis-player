@@ -1,0 +1,218 @@
+name: Build Aura Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'capacitor.config.ts'
+      - 'vite.config.ts'
+      - '.github/workflows/build-android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Installable Aura.apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Python + Pillow for Android icons
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Pillow
+        run: python -m pip install --quiet pillow
+
+      - name: Install web dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build production web bundle (dist/)
+        run: npm run build
+
+      - name: Install Capacitor 7 Android wrapper (no lockfile change)
+        run: npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Add and sync Android platform
+        run: |
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+
+      - name: Generate Aura neon launcher icons & splash
+        run: |
+          python - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
+
+          res_dir = "android/app/src/main/res"
+          icon_any = Image.open("public/icons/icon-512.png").convert("RGBA")
+          icon_mask = Image.open("public/icons/icon-maskable-512.png").convert("RGBA")
+
+          densities = {
+              "mipmap-mdpi": (48, 108),
+              "mipmap-hdpi": (72, 162),
+              "mipmap-xhdpi": (96, 216),
+              "mipmap-xxhdpi": (144, 324),
+              "mipmap-xxxhdpi": (192, 432),
+          }
+
+          def make_round(img, size):
+              sq = img.resize((size, size), Image.Resampling.LANCZOS)
+              mask = Image.new("L", (size, size), 0)
+              d = ImageDraw.Draw(mask)
+              d.ellipse((0, 0, size - 1, size - 1), fill=255)
+              out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              out.paste(sq, (0, 0), mask)
+              return out
+
+          for folder, (legacy_sz, fg_sz) in densities.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              icon_any.resize((legacy_sz, legacy_sz), Image.Resampling.LANCZOS).save(
+                  os.path.join(out_dir, "ic_launcher.png")
+              )
+              make_round(icon_mask, legacy_sz).save(
+                  os.path.join(out_dir, "ic_launcher_round.png")
+              )
+              icon_mask.resize((fg_sz, fg_sz), Image.Resampling.LANCZOS).save(
+                  os.path.join(out_dir, "ic_launcher_foreground.png")
+              )
+
+          # Adaptive icon background color matching #090B12
+          bg_xml = os.path.join(res_dir, "values", "ic_launcher_background.xml")
+          os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
+          with open(bg_xml, "w", encoding="utf-8") as f:
+              f.write(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<resources>\n'
+                  '    <color name="ic_launcher_background">#090B12</color>\n'
+                  '</resources>\n'
+              )
+
+          # Clean dark splash screen with centered neon icon
+          splash_dir = os.path.join(res_dir, "drawable")
+          os.makedirs(splash_dir, exist_ok=True)
+          splash = Image.new("RGBA", (1080, 1920), (9, 11, 18, 255))
+          logo = icon_any.resize((360, 360), Image.Resampling.LANCZOS)
+          splash.paste(logo, ((1080 - 360) // 2, (1920 - 360) // 2), logo)
+          splash.convert("RGB").save(os.path.join(splash_dir, "splash.png"))
+          print("ANDROID_ICONS_OK")
+          PY
+
+      - name: Patch AndroidManifest.xml, version & dark launch theme
+        env:
+          BUILD_NUM: ${{ github.run_number }}
+        run: |
+          python - <<'PY'
+          import os, re
+
+          # 1. Permissions for Android audio/video file picker & background playback
+          mp = "android/app/src/main/AndroidManifest.xml"
+          manifest = open(mp, encoding="utf-8").read()
+          perms = (
+              '    <uses-permission android:name="android.permission.INTERNET" />\n'
+              '    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\n'
+              '    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />\n'
+              '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n'
+              '    <uses-permission android:name="android.permission.WAKE_LOCK" />\n'
+              '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
+          )
+          if "READ_MEDIA_AUDIO" not in manifest:
+              manifest = re.sub(
+                  r'\s*<uses-permission android:name="android\.permission\.INTERNET"\s*/>',
+                  "",
+                  manifest,
+              )
+              manifest = manifest.replace("</manifest>", perms + "</manifest>", 1)
+          open(mp, "w", encoding="utf-8").write(manifest)
+
+          # 2. Bump versionCode / versionName cleanly
+          gp = "android/app/build.gradle"
+          gradle = open(gp, encoding="utf-8").read()
+          build_num = max(1, int(os.environ.get("BUILD_NUM", "1")))
+          gradle = re.sub(r"versionCode\s+\d+", f"versionCode {build_num}", gradle)
+          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.1.2"', gradle)
+          open(gp, "w", encoding="utf-8").write(gradle)
+
+          # 3. Dark status bar / window background to prevent white flash
+          sp = "android/app/src/main/res/values/styles.xml"
+          styles = open(sp, encoding="utf-8").read()
+          if "android:statusBarColor" not in styles:
+              styles = styles.replace(
+                  "</style>",
+                  '        <item name="android:windowBackground">#090B12</item>\n'
+                  '        <item name="android:statusBarColor">#090B12</item>\n'
+                  '        <item name="android:navigationBarColor">#090B12</item>\n'
+                  '    </style>',
+                  1,
+              )
+          open(sp, "w", encoding="utf-8").write(styles)
+          print("ANDROID_PATCH_OK")
+          PY
+
+      - name: Build Debug APK with Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare Aura.apk
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Aura.apk
+          ls -lh Aura.apk
+
+      - name: Upload Aura.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aura-Android-APK
+          path: Aura.apk
+          retention-days: 90
+
+      - name: Publish direct download Release (aura-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: aura-latest
+          name: Aura v2.1.2 — Android APK
+          body: |
+            ## Aura v2.1.2 — Android APK
+            **Developed by Mohannad Gamal**
+
+            Download **`Aura.apk`** below and open it on your Android phone to install.
+            *(If Android asks, enable "Install unknown apps" for your browser/file manager once.)*
+
+            - Offline standalone Android app (Capacitor 7)
+            - Clean minimal home layout with no bottom nav bar
+            - Rotating vinyl floating mini-player
+            - Neon eighth-note Aura icon & 6 modern themes
+            - OPUS, MP3, FLAC, WAV, M4A, OGG, MP4, WebM, MKV support
+            - 10-band Equalizer, Smart Playlists, Arabic RTL
+          files: Aura.apk
+          prerelease: false
+          make_latest: 'true'

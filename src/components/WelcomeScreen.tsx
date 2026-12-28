@@ -13,6 +13,7 @@ export const WelcomeScreen: React.FC = () => {
     tr,
   } = useApp();
   const folderFallbackRef = useRef<HTMLInputElement>(null);
+  const filesFallbackRef = useRef<HTMLInputElement>(null);
 
   if (!welcomeOpen) return null;
 
@@ -38,6 +39,14 @@ export const WelcomeScreen: React.FC = () => {
         type="file"
         multiple
         webkitdirectory=""
+        accept="audio/*,video/*,.opus,.flac,.mkv,.mov,.ogg,.m4a,.wav,.mp3,.aac,.webm,.3gp,.m4v,.ogv"
+        className="hidden"
+        onChange={(e) => handleFallbackChange(e.target.files)}
+      />
+      <input
+        ref={filesFallbackRef}
+        type="file"
+        multiple
         accept="audio/*,video/*,.opus,.flac,.mkv,.mov,.ogg,.m4a,.wav,.mp3,.aac,.webm,.3gp,.m4v,.ogv"
         className="hidden"
         onChange={(e) => handleFallbackChange(e.target.files)}
@@ -136,14 +145,23 @@ export const WelcomeScreen: React.FC = () => {
                 </button>
               </>
             ) : (
-              <button
-                onClick={() => folderFallbackRef.current?.click()}
-                className="w-full h-12 rounded-2xl text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-transform cursor-pointer"
-                style={{ background: 'var(--accent)' }}
-              >
-                <FolderOpen className="w-4 h-4" />
-                Select Music & Video Folder
-              </button>
+              <>
+                <button
+                  onClick={() => filesFallbackRef.current?.click()}
+                  className="w-full h-12 rounded-2xl text-white text-sm font-bold flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-transform cursor-pointer"
+                  style={{ background: 'var(--accent)' }}
+                >
+                  <FolderOpen className="w-4 h-4" />
+                  Select Music & Video Files
+                </button>
+                <button
+                  onClick={() => folderFallbackRef.current?.click()}
+                  className="w-full h-11 rounded-2xl bg-[var(--bg-subtle)] text-[var(--text)] text-xs font-semibold flex items-center justify-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  <FolderOpen className="w-4 h-4" />
+                  Select Folder (if supported)
+                </button>
+              </>
             )}
           </>
         )}
