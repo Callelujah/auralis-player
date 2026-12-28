@@ -1,2 +1,57 @@
-# auralis-player
-Auralis — Premium Android-style Music &amp; Video Player PWA
+# Auralis — Music & Video Player (PWA)
+
+A polished, mobile-first Progressive Web App (PWA) for local music and video playback, inspired by the refined design language of Xiaomi Music with its own visual identity.
+
+Built with **React 19**, **TypeScript**, **Tailwind CSS v4**, **Vite 6**, **Lucide Icons**, **IndexedDB**, **Web Audio API**, and **Media Session API**.
+
+---
+
+## Features
+
+- **Appearance & Themes Studio**: Dark, Light, and Auto system theme; 8 curated accent colors + custom color picker; dynamic album artwork color extraction; solid/gradient/blur/aurora backgrounds; 4 artwork shapes; animation intensity control (`Full` / `Subtle` / `Off`); 3 bottom navigation layouts (`Floating Pill` / `Docked Bar` / `Compact Icons`); 4 font scales; English & Arabic (`RTL`) language switch.
+- **Home Dashboard**: Continue Listening hero card, Recently Played, Recently Added, Most Played, Favorite Songs, Favorite Videos, Albums, Artists, Playlists preview, quick categories, and honest empty states (zero fake music).
+- **Music Library & File Scanner**:
+  - Import multiple audio/video files or whole folders via **File System Access API** (`showDirectoryPicker`) with `<input webkitdirectory>` Android fallback.
+  - Zero-dependency binary metadata parser extracting title, artist, album, genre, year, track number, lyrics (`USLT` / `LYRICS`), duration, and embedded cover artwork (`ID3v2 APIC`, `FLAC PICTURE`, `OGG/OPUS METADATA_BLOCK_PICTURE`, `MP4/M4A covr`).
+  - SHA-256 content-slice **duplicate detection** & one-tap cleanup.
+  - Browse by **Songs, Albums, Artists, Folders, Genres, Duplicates** with multi-field sorting and instant filtering.
+  - Manual metadata & lyrics editor.
+  - Optional **IndexedDB offline copy caching** (<150 MB per file) with live storage quota meter.
+- **6 Distinct Full-Screen Music Player Styles**:
+  1. **Auralis Signature** (Xiaomi-inspired frosted glow & pill controls)
+  2. **Minimalist**
+  3. **Large Artwork**
+  4. **Modern Gradient** (dynamic mesh extracted from cover art)
+  5. **Vinyl Record** (spinning grooved disc + animated tonearm)
+  6. **AMOLED Black** (true `#000000` canvas + luminous progress ring)
+- **Player Controls**: Play/Pause, Prev/Next, Seek bar with elapsed/remaining, Shuffle, Repeat (`Off` / `All` / `One`), Favorite, Queue manager, Playback speed (`0.75x–2x`), Sleep timer (`5–60m` or end of track), Audio output selector (`setSinkId` where supported), Lyrics tab, **Media Session API** lock-screen & Android notification controls.
+- **10-Band Equalizer & Sound FX**: `31Hz`–`16kHz` bands, 8 presets (`Flat`, `Rock`, `Pop`, `Jazz`, `Classical`, `Electronic`, `Hip-Hop`, `Custom`), Bass Boost, Stereo Haas Virtualizer, Independent Volume, L/R Balance, and Dynamic Normalization (`DynamicsCompressorNode` approximation of ReplayGain), with clear toggle separating pure native playback from Web Audio API processing.
+- **Video Library & Player**: MP4, WebM, MKV, MOV, AVI, 3GP, M4V, OGV support (browser-codec-dependent), real offscreen canvas thumbnails, **SRT/VTT subtitle import & styled overlay**, playback speed (`0.5x–2x`), audio track selection (where exposed by browser), vertical drag gestures (brightness filter overlay on left, volume on right), double-tap seek, screen lock, Picture-in-Picture, landscape orientation lock, resume playback, and hide/unhide videos.
+- **Playlists & Organization**: 6 Smart Playlists (`Favorites`, `Most Played`, `Recently Added`, `Recently Played`, `OPUS & Lossless`, `Fresh Finds`), unlimited custom playlists, drag-and-drop track reordering, JSON export/import.
+- **Global Search**: Instant search across songs, artists, albums, playlists, videos, filenames, and folders with filters, suggestions, and recent searches.
+- **Real PWA**: `manifest.webmanifest`, custom SVG & PNG icons (192, 512, maskable 512), offline app-shell Service Worker (`sw.js`), standalone display mode, session restore, and JSON backup/restore.
+
+---
+
+## Honest Browser & Android Limitations
+
+1. **Silent Storage Scanning**: Web browsers cannot silently scan the entire Android filesystem for privacy reasons. Use **Select Folder** (File System Access API or Android fallback) or **Select Audio/Video Files** to grant access.
+2. **Codec Support**: Native playback depends on the browser's decoders. `MP3`, `OPUS` (Chrome/Android/Firefox), `OGG`, `FLAC`, `WAV`, `AAC`, `M4A`, `MP4`, and `WebM` work best. When native `<audio>` fails on `.opus`/`.ogg`, Auralis automatically falls back to `AudioContext.decodeAudioData()`. Proprietary formats (`WMA`, `APE`, `AMR`, `MIDI`, some `AVI`/`MKV`) are honestly flagged in the live codec matrix inside Settings.
+3. **Hardware Brightness & Background Audio**: Browser gesture brightness adjusts a smooth CSS filter overlay (web apps cannot change OS screen brightness). Background audio and lock-screen controls depend on the mobile browser honoring the Media Session API.
+4. **Offline Copies**: Browsers do not retain persistent file handles across restarts on every Android browser. Enabling **Save Offline Copy in IndexedDB** stores copies of files under 150 MB so they keep playing offline after reopening the PWA.
+
+---
+
+## Run Locally
+
+> **Environment Note**: If Node.js is not installed globally on your machine, install Node.js LTS from https://nodejs.org/ and run:
+
+```bash
+cd "auralis-player"
+npm install
+npm run dev      # development server on http://localhost:5173
+npm run build    # type-check + production bundle in dist/
+npm run preview  # serve production PWA build on http://localhost:4173
+```
+
+To test on an Android phone over your local network, serve over HTTPS (required by browsers for Service Workers and install prompts outside `localhost`), or deploy the `dist/` folder to any static HTTPS host.

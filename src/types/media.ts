@@ -1,0 +1,200 @@
+export type ThemeMode = 'dark' | 'light' | 'auto' | 'amoled';
+
+export type BackgroundStyle = 'solid' | 'gradient' | 'blur' | 'aurora';
+
+export type PlayerStyle =
+  | 'xiaomi'
+  | 'minimalist'
+  | 'large-art'
+  | 'gradient'
+  | 'vinyl'
+  | 'amoled';
+
+export type ArtworkShape = 'rounded' | 'square' | 'circle' | 'elevated';
+
+export type AnimationIntensity = 'full' | 'subtle' | 'off';
+
+export type NavLayout = 'pill' | 'docked' | 'compact';
+
+export type FontSizeOption = 'sm' | 'md' | 'lg' | 'xl';
+
+export type AppLanguage = 'en' | 'ar';
+
+export type RepeatMode = 'off' | 'all' | 'one';
+
+export type NavTab = 'home' | 'music' | 'videos' | 'playlists' | 'settings';
+
+export type PlaybackEngineType =
+  | 'native-html5'
+  | 'webaudio-fx'
+  | 'webaudio-decode'
+  | 'unsupported';
+
+export interface MediaTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  genre: string;
+  year?: string;
+  trackNumber?: number;
+  duration: number; // seconds
+  fileName: string;
+  folderPath: string;
+  extension: string;
+  mimeType: string;
+  fileSize: number;
+  dateAdded: number;
+  lastPlayed?: number;
+  playCount: number;
+  favorite: boolean;
+  artwork?: string; // compressed dataURL or objectURL
+  dominantColors?: [string, string, string];
+  lyrics?: string;
+  fingerprint: string; // duplicate detection hash
+  sourceType: 'handle' | 'blob' | 'session';
+  hasOfflineCopy: boolean;
+  isDuplicateOf?: string;
+  playbackSupport: 'full' | 'partial' | 'fallback' | 'unsupported';
+}
+
+export interface VideoItem {
+  id: string;
+  title: string;
+  fileName: string;
+  folderPath: string;
+  extension: string;
+  mimeType: string;
+  fileSize: number;
+  duration: number;
+  width?: number;
+  height?: number;
+  dateAdded: number;
+  lastWatched?: number;
+  watchCount: number;
+  resumePosition: number; // seconds
+  favorite: boolean;
+  hidden: boolean;
+  thumbnail?: string;
+  fingerprint: string;
+  sourceType: 'handle' | 'blob' | 'session';
+  hasOfflineCopy: boolean;
+  playbackSupport: 'full' | 'partial' | 'unsupported';
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  description?: string;
+  trackIds: string[];
+  createdAt: number;
+  updatedAt: number;
+  isSmart?: boolean;
+  smartRule?: SmartPlaylistRule;
+  coverArtwork?: string;
+}
+
+export type SmartPlaylistRule =
+  | 'favorites'
+  | 'most-played'
+  | 'recently-added'
+  | 'recently-played'
+  | 'opus-lossless'
+  | 'unplayed';
+
+export interface EqualizerPreset {
+  id: string;
+  name: string;
+  bands: number[]; // 10 bands in dB (-12 to +12)
+  bassBoost: number; // 0 to 12 dB
+  virtualizer: number; // 0 to 100
+}
+
+export interface AudioSettings {
+  useWebAudioFX: boolean;
+  eqEnabled: boolean;
+  eqBands: number[]; // 10 bands: 31, 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k
+  presetId: string;
+  bassBoost: number; // 0 to 12 dB
+  virtualizer: number; // 0 to 100 %
+  balance: number; // -1 (L) to +1 (R)
+  normalization: boolean; // DynamicsCompressorNode approximation of ReplayGain
+  volume: number; // 0 to 1
+  preampDb: number; // -6 to +6
+  fadeOnPause: boolean;
+  resumeOnLoad: boolean;
+  gaplessHint: boolean;
+  outputDeviceId: string;
+  showVisualizer: boolean;
+}
+
+export interface VideoSettings {
+  defaultSpeed: number;
+  autoResume: boolean;
+  showHidden: boolean;
+  gestureControls: boolean;
+  autoLandscape: boolean;
+  doubleTapSeconds: number;
+  subtitleFontSize: 'sm' | 'md' | 'lg';
+}
+
+export interface AppearanceSettings {
+  theme: ThemeMode;
+  accentColor: string;
+  dynamicArtworkColors: boolean;
+  backgroundStyle: BackgroundStyle;
+  playerStyle: PlayerStyle;
+  artworkShape: ArtworkShape;
+  animationIntensity: AnimationIntensity;
+  navLayout: NavLayout;
+  fontSize: FontSizeOption;
+}
+
+export interface AppSettings {
+  appearance: AppearanceSettings;
+  audio: AudioSettings;
+  video: VideoSettings;
+  language: AppLanguage;
+  cacheOfflineCopies: boolean;
+}
+
+export interface SubtitleCue {
+  id: number;
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface PersistedPlaybackState {
+  currentTrackId: string | null;
+  queueIds: string[];
+  currentTime: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  playbackRate: number;
+  updatedAt: number;
+}
+
+export interface AudioFormatInfo {
+  ext: string;
+  label: string;
+  mimeTypes: string[];
+  support: 'full' | 'partial' | 'fallback' | 'unsupported';
+  note: string;
+}
+
+export interface VideoFormatInfo {
+  ext: string;
+  label: string;
+  mimeTypes: string[];
+  support: 'full' | 'partial' | 'unsupported';
+  note: string;
+}
+
+export interface ImportSummary {
+  addedTracks: number;
+  addedVideos: number;
+  duplicates: number;
+  skipped: number;
+  errors: string[];
+}

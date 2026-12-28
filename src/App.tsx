@@ -1,0 +1,107 @@
+import React from 'react';
+import { AppProvider, useApp } from './context/AppContext';
+import { BottomNav } from './components/BottomNav';
+import { MiniPlayer } from './components/MiniPlayer';
+import { FullPlayer } from './components/FullPlayer';
+import { VideoPlayerModal } from './components/VideoPlayerModal';
+import { ImportModal } from './components/ImportModal';
+import { SearchModal } from './components/SearchModal';
+import { EditTrackModal } from './components/EditTrackModal';
+import { AddToPlaylistModal } from './components/AddToPlaylistModal';
+import { EqualizerModal } from './components/EqualizerModal';
+import { WelcomeScreen } from './components/WelcomeScreen';
+import { InstallGuideModal } from './components/InstallGuideModal';
+import { HomePage } from './pages/HomePage';
+import { MusicLibraryPage } from './pages/MusicLibraryPage';
+import { VideosPage } from './pages/VideosPage';
+import { PlaylistsPage } from './pages/PlaylistsPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+const AppShell: React.FC = () => {
+  const { activeTab, currentTrack, settings, toasts, ready } = useApp();
+
+  const bgClass =
+    settings.appearance.backgroundStyle === 'solid'
+      ? 'app-bg-solid'
+      : settings.appearance.backgroundStyle === 'aurora'
+        ? 'app-bg-aurora'
+        : 'app-bg-gradient';
+
+  const bottomPad = currentTrack
+    ? settings.appearance.navLayout === 'docked'
+      ? 'pb-40'
+      : 'pb-44'
+    : 'pb-28';
+
+  if (!ready) {
+    return (
+      <div className="min-h-dvh flex flex-col items-center justify-center bg-[#08080B] text-white gap-3">
+        <img src="/icons/icon.svg" alt="Auralis" className="w-16 h-16 rounded-2xl shadow-2xl" />
+        <p className="text-sm font-semibold tracking-wide text-white/70">Auralis</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`min-h-dvh ${bgClass} relative`}>
+      {/* Dynamic subtle ambient blur backdrop when backgroundStyle === 'blur' */}
+      {settings.appearance.backgroundStyle === 'blur' && currentTrack?.artwork && (
+        <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+          <img
+            src={currentTrack.artwork}
+            alt=""
+            className="w-full h-full object-cover scale-125 opacity-14 blur-3xl"
+          />
+        </div>
+      )}
+
+      <main className={`relative z-10 min-h-dvh ${bottomPad}`}>
+        {activeTab === 'home' && <HomePage />}
+        {activeTab === 'music' && <MusicLibraryPage />}
+        {activeTab === 'videos' && <VideosPage />}
+        {activeTab === 'playlists' && <PlaylistsPage />}
+        {activeTab === 'settings' && <SettingsPage />}
+      </main>
+
+      <MiniPlayer />
+      <BottomNav />
+
+      {/* Fullscreen & Overlay Modals */}
+      <FullPlayer />
+      <VideoPlayerModal />
+      <ImportModal />
+      <SearchModal />
+      <EditTrackModal />
+      <AddToPlaylistModal />
+      <EqualizerModal />
+      <InstallGuideModal />
+      <WelcomeScreen />
+
+      {/* Toast Stack */}
+      <div className="fixed top-4 inset-x-4 z-[60] flex flex-col items-center gap-2 pointer-events-none">
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            className={`px-4 py-2.5 rounded-2xl text-xs font-semibold shadow-2xl backdrop-blur-xl animate-slide-up max-w-sm text-center ${
+              toast.tone === 'error'
+                ? 'bg-rose-600/95 text-white'
+                : toast.tone === 'success'
+                  ? 'bg-emerald-600/95 text-white'
+                  : 'bg-zinc-900/92 text-white border border-white/10'
+            }`}
+          >
+            {toast.text}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+export default function App() {
+  return (
+    <AppProvider>
+      <AppShell />
+    </AppProvider>
+  );
+}

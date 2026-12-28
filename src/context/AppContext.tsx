@@ -1,0 +1,1208 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  AppSettings,
+  AppearanceSettings,
+  AudioSettings,
+  ImportSummary,
+  MediaTrack,
+  NavTab,
+  PlaybackEngineType,
+  Playlist,
+  RepeatMode,
+  SmartPlaylistRule,
+  VideoItem,
+  VideoSettings,
+} from '../types/media';
+import { DEFAULT_SETTINGS, SMART_PLAYLISTS } from '../services/defaults';
+import {
+  clearAllData,
+  deleteDirectoryRecord,
+  deletePlaylist as dbDeletePlaylist,
+  deleteTrack as dbDeleteTrack,
+  deleteVideo as dbDeleteVideo,
+  getAllDirectoryRecords,
+  getAllPlaylists,
+  getAllTracks,
+  getAllVideos,
+  loadMetaFlag,
+  loadPlaybackState,
+  loadSearchHistory,
+  loadSettings,
+  putPlaylist,
+  putTrack,
+  putVideo,
+  resolveMediaFile,
+  saveDirectoryRecord,
+  saveMetaFlag,
+  savePlaybackState,
+  saveSearchHistory,
+  saveSettings,
+  type SavedDirectoryRecord,
+} from '../services/db';
+import { audioEngine } from '../services/audioEngine';
+import {
+  entriesFromFileList,
+  importMediaEntries,
+  pickDirectoryViaFSAPIWithHandle,
+  scanDirectoryHandle,
+  type ImportedFileEntry,
+} from '../services/mediaImporter';
+import { t } from '../i18n/translations';
+
+export interface ToastMessage {
+  id: number;
+  text: string;
+  tone: 'info' | 'success' | 'error';
+}
+
+export interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+interface ImportProgress {
+  active: boolean;
+  current: number;
+  total: number;
+  fileName: string;
+}
+
+interface AppContextValue {
+  ready: boolean;
+  settings: AppSettings;
+  resolvedTheme: 'dark' | 'light' | 'amoled';
+  tracks: MediaTrack[];
+  videos: VideoItem[];
+  customPlaylists: Playlist[];
+  allPlaylists: Playlist[];
+  activeTab: NavTab;
+  setActiveTab: (tab: NavTab) => void;
+  musicSubTabHint: 'songs' | 'albums' | 'artists' | 'folders' | 'genres' | 'duplicates';
+  setMusicSubTabHint: (tab: 'songs' | 'albums' | 'artists' | 'folders' | 'genres' | 'duplicates') => void;
+  linkedFolders: SavedDirectoryRecord[];
+  foldersNeedingPermission: string[];
+  welcomeOpen: boolean;
+  dismissWelcome: () => void;
+  openWelcome: () => void;
+  installGuideOpen: boolean;
+  setInstallGuideOpen: (open: boolean) => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  searchHistory: string[];
+  addSearchHistory: (q: string) => void;
+  clearSearchHistory: () => void;
+
+  // Player state
+  currentTrack: MediaTrack | null;
+  queueIds: string[];
+  isPlaying: boolean;
+  currentTime: number;
+  duration: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  playbackRate: number;
+  engineType: PlaybackEngineType;
+  playerOpen: boolean;
+  setPlayerOpen: (open: boolean) => void;
+  sleepTimerEndsAt: number | null;
+  sleepEndOfTrack: boolean;
+  setSleepTimer: (minutes: number | null, endOfTrack?: boolean) => void;
+
+  // Active Video
+  activeVideo: VideoItem | null;
+  openVideo: (video: VideoItem) => void;
+  closeVideo: () => void;
+
+  // Modals
+  importModalOpen: boolean;
+  setImportModalOpen: (open: boolean) => void;
+  importModeHint: 'auto' | 'audio' | 'video';
+  openImportModal: (mode?: 'auto' | 'audio' | 'video') => void;
+  importProgress: ImportProgress;
+  searchModalOpen: boolean;
+  setSearchModalOpen: (open: boolean) => void;
+  editingTrack: MediaTrack | null;
+  setEditingTrack: (track: MediaTrack | null) => void;
+  addToPlaylistTrack: MediaTrack | null;
+  setAddToPlaylistTrack: (track: MediaTrack | null) => void;
+  eqModalOpen: boolean;
+  setEqModalOpen: (open: boolean) => void;
+
+  // Playback actions
+  playTrack: (track: MediaTrack, newQueue?: MediaTrack[], openFullPlayer?: boolean) => Promise<void>;
+  togglePlay: () => Promise<void>;
+  playNext: () => Promise<void>;
+  playPrev: () => Promise<void>;
+  seekTo: (time: number) => void;
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
+  setPlaybackSpeed: (rate: number) => void;
+  addToQueue: (track: MediaTrack) => void;
+  removeFromQueue: (trackId: string) => void;
+  moveInQueue: (fromIdx: number, toIdx: number) => void;
+  clearQueue: () => void;
+
+  // Library actions
+  importEntries: (entries: ImportedFileEntry[], mode?: 'auto' | 'audio' | 'video', skipExistingByNameSize?: boolean) => Promise<ImportSummary>;
+  importFromFiles: (files: FileList | File[], mode?: 'auto' | 'audio' | 'video') => Promise<ImportSummary>;
+  importFromFolderFSAPI: (mode?: 'auto' | 'audio' | 'video') => Promise<ImportSummary | null>;
+  linkAndScanFolder: (mode?: 'auto' | 'audio' | 'video') => Promise<ImportSummary | null>;
+  rescanLinkedFolders: (requestPermission?: boolean) => Promise<number>;
+  removeLinkedFolder: (id: string) => Promise<void>;
+  toggleFavoriteTrack: (trackId: string) => Promise<void>;
+  updateTrackInfo: (track: MediaTrack) => Promise<void>;
+  deleteTrack: (trackId: string) => Promise<void>;
+  removeDuplicates: () => Promise<number>;
+
+  // Video actions
+  updateVideo: (video: VideoItem) => Promise<void>;
+  toggleFavoriteVideo: (videoId: string) => Promise<void>;
+  toggleHiddenVideo: (videoId: string) => Promise<void>;
+  deleteVideo: (videoId: string) => Promise<void>;
+
+  // Playlist actions
+  getSmartTracks: (rule: SmartPlaylistRule) => MediaTrack[];
+  createPlaylist: (name: string, description?: string) => Promise<Playlist>;
+  renamePlaylist: (id: string, name: string, description?: string) => Promise<void>;
+  deletePlaylist: (id: string) => Promise<void>;
+  addTrackToPlaylist: (playlistId: string, trackId: string) => Promise<void>;
+  removeTrackFromPlaylist: (playlistId: string, trackId: string) => Promise<void>;
+  reorderPlaylistTracks: (playlistId: string, trackIds: string[]) => Promise<void>;
+
+  // Settings actions
+  updateAppearance: (patch: Partial<AppearanceSettings>) => void;
+  updateAudio: (patch: Partial<AudioSettings>) => void;
+  updateVideoSettings: (patch: Partial<VideoSettings>) => void;
+  setLanguage: (lang: 'en' | 'ar') => void;
+  setCacheOfflineCopies: (val: boolean) => void;
+  wipeAllData: () => Promise<void>;
+  reloadFromDB: () => Promise<void>;
+
+  // PWA & Utils
+  installPrompt: BeforeInstallPromptEvent | null;
+  triggerInstall: () => Promise<void>;
+  isInstalled: boolean;
+  isOnline: boolean;
+  toasts: ToastMessage[];
+  notify: (text: string, tone?: ToastMessage['tone']) => void;
+  tr: (key: string) => string;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+function hexToRgbString(hex: string): string {
+  const clean = hex.replace('#', '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const num = parseInt(full, 16);
+  if (Number.isNaN(num)) return '255, 106, 61';
+  return `${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}`;
+}
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [ready, setReady] = useState(false);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [systemDark, setSystemDark] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)').matches : true
+  );
+  const [tracks, setTracks] = useState<MediaTrack[]>([]);
+  const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [customPlaylists, setCustomPlaylists] = useState<Playlist[]>([]);
+  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [musicSubTabHint, setMusicSubTabHint] = useState<'songs' | 'albums' | 'artists' | 'folders' | 'genres' | 'duplicates'>('songs');
+  const [linkedFolders, setLinkedFolders] = useState<SavedDirectoryRecord[]>([]);
+  const [foldersNeedingPermission, setFoldersNeedingPermission] = useState<string[]>([]);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [installGuideOpen, setInstallGuideOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchHistory, setSearchHistory] = useState<string[]>([]);
+
+  const [currentTrackId, setCurrentTrackId] = useState<string | null>(null);
+  const [queueIds, setQueueIds] = useState<string[]>([]);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [shuffle, setShuffle] = useState(false);
+  const [repeat, setRepeat] = useState<RepeatMode>('off');
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [engineType, setEngineType] = useState<PlaybackEngineType>('native-html5');
+  const [playerOpen, setPlayerOpen] = useState(false);
+
+  const [sleepTimerEndsAt, setSleepTimerEndsAt] = useState<number | null>(null);
+  const [sleepEndOfTrack, setSleepEndOfTrack] = useState(false);
+
+  const [activeVideo, setActiveVideo] = useState<VideoItem | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importModeHint, setImportModeHint] = useState<'auto' | 'audio' | 'video'>('auto');
+  const [importProgress, setImportProgress] = useState<ImportProgress>({
+    active: false,
+    current: 0,
+    total: 0,
+    fileName: '',
+  });
+  const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [editingTrack, setEditingTrack] = useState<MediaTrack | null>(null);
+  const [addToPlaylistTrack, setAddToPlaylistTrack] = useState<MediaTrack | null>(null);
+  const [eqModalOpen, setEqModalOpen] = useState(false);
+
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(false);
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const toastSeq = useRef(0);
+  const notify = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
+    const id = ++toastSeq.current;
+    setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3400);
+  }, []);
+
+  const currentTrack = useMemo(
+    () => tracks.find((tr) => tr.id === currentTrackId) || null,
+    [tracks, currentTrackId]
+  );
+
+  // Refs for latest state inside audio callbacks
+  const stateRef = useRef({
+    tracks,
+    queueIds,
+    currentTrackId,
+    shuffle,
+    repeat,
+    sleepEndOfTrack,
+    isPlaying,
+    currentTime,
+    playbackRate,
+    settings,
+  });
+  useEffect(() => {
+    stateRef.current = {
+      tracks,
+      queueIds,
+      currentTrackId,
+      shuffle,
+      repeat,
+      sleepEndOfTrack,
+      isPlaying,
+      currentTime,
+      playbackRate,
+      settings,
+    };
+  }, [tracks, queueIds, currentTrackId, shuffle, repeat, sleepEndOfTrack, isPlaying, currentTime, playbackRate, settings]);
+
+  const resolvedTheme: 'dark' | 'light' | 'amoled' =
+    settings.appearance.theme === 'auto'
+      ? (systemDark ? 'dark' : 'light')
+      : settings.appearance.theme;
+
+  // Apply theme, accent, dynamic colors, font scale, animations, RTL
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', resolvedTheme === 'dark' || resolvedTheme === 'amoled');
+    root.classList.toggle('amoled', resolvedTheme === 'amoled');
+    root.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
+    root.lang = settings.language;
+
+    const { accentColor, dynamicArtworkColors, fontSize, animationIntensity } = settings.appearance;
+    const activeAccent =
+      dynamicArtworkColors && currentTrack?.dominantColors?.[0]
+        ? currentTrack.dominantColors[0]
+        : accentColor;
+    root.style.setProperty('--accent', activeAccent);
+    root.style.setProperty('--accent-rgb', hexToRgbString(activeAccent));
+    if (currentTrack?.dominantColors) {
+      root.style.setProperty('--dynamic-1', currentTrack.dominantColors[0]);
+      root.style.setProperty('--dynamic-2', currentTrack.dominantColors[1]);
+      root.style.setProperty('--dynamic-3', currentTrack.dominantColors[2]);
+    } else {
+      root.style.setProperty('--dynamic-1', accentColor);
+      root.style.setProperty('--dynamic-2', '#E11D48');
+      root.style.setProperty('--dynamic-3', '#6366F1');
+    }
+
+    const fontMap = { sm: '0.92', md: '1', lg: '1.08', xl: '1.16' };
+    root.style.setProperty('--font-scale', fontMap[fontSize]);
+
+    root.classList.toggle('anim-off', animationIntensity === 'off');
+    root.classList.toggle('anim-subtle', animationIntensity === 'subtle');
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute(
+        'content',
+        resolvedTheme === 'amoled' ? '#000000' : resolvedTheme === 'dark' ? '#0B0B0F' : '#F4F5F8'
+      );
+    }
+  }, [resolvedTheme, settings.appearance, settings.language, currentTrack]);
+
+  // Listen to system dark mode, online/offline, PWA install prompt
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onMq = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', onMq);
+
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    setIsInstalled(standalone);
+
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+      notify('Auralis installed successfully!', 'success');
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+
+    // Handle shortcut query param ?tab=...
+    const tabParam = new URLSearchParams(window.location.search).get('tab') as NavTab | null;
+    if (tabParam && ['home', 'music', 'videos', 'playlists', 'settings'].includes(tabParam)) {
+      setActiveTab(tabParam);
+    }
+
+    return () => {
+      mq.removeEventListener('change', onMq);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, [notify]);
+
+  const reloadFromDB = useCallback(async () => {
+    const [loadedSettings, loadedTracks, loadedVideos, loadedPlaylists, loadedHistory, savedPlayback, savedDirs, hasSeenWelcome] =
+      await Promise.all([
+        loadSettings(),
+        getAllTracks(),
+        getAllVideos(),
+        getAllPlaylists(),
+        loadSearchHistory(),
+        loadPlaybackState(),
+        getAllDirectoryRecords(),
+        loadMetaFlag<boolean>('hasSeenWelcome'),
+      ]);
+    setSettings(loadedSettings);
+    audioEngine.applySettings(loadedSettings.audio);
+    setTracks(loadedTracks.sort((a, b) => b.dateAdded - a.dateAdded));
+    setVideos(loadedVideos.sort((a, b) => b.dateAdded - a.dateAdded));
+    setCustomPlaylists(loadedPlaylists.sort((a, b) => b.updatedAt - a.updatedAt));
+    setSearchHistory(loadedHistory);
+    setLinkedFolders(savedDirs);
+
+    if (!hasSeenWelcome && loadedTracks.length === 0 && loadedVideos.length === 0) {
+      setWelcomeOpen(true);
+    }
+
+    // Check saved directory handles for auto-refresh (silent if already granted)
+    if (savedDirs.length > 0) {
+      const needingPerm: string[] = [];
+      for (const rec of savedDirs) {
+        try {
+          const scan = await scanDirectoryHandle(rec.handle, false);
+          if (scan.permission === 'granted') {
+            if (scan.entries.length > 0) {
+              const res = await importMediaEntries(scan.entries, {
+                mode: 'auto',
+                cacheOffline: loadedSettings.cacheOfflineCopies,
+                existingTracks: loadedTracks,
+                existingVideos: loadedVideos,
+                skipExistingByNameSize: true,
+              });
+              if (res.tracks.length > 0) {
+                setTracks((prev) => [...res.tracks, ...prev]);
+              }
+              if (res.videos.length > 0) {
+                setVideos((prev) => [...res.videos, ...prev]);
+              }
+              const updatedRec = { ...rec, lastScannedAt: Date.now(), fileCount: scan.entries.length };
+              await saveDirectoryRecord(updatedRec);
+              setLinkedFolders((prev) => prev.map((d) => (d.id === updatedRec.id ? updatedRec : d)));
+            }
+          } else {
+            needingPerm.push(rec.id);
+          }
+        } catch {
+          needingPerm.push(rec.id);
+        }
+      }
+      setFoldersNeedingPermission(needingPerm);
+    }
+
+    if (savedPlayback && loadedSettings.audio.resumeOnLoad) {
+      const validIds = new Set(loadedTracks.map((tr) => tr.id));
+      const restoredQueue = savedPlayback.queueIds.filter((id) => validIds.has(id));
+      setQueueIds(restoredQueue);
+      setShuffle(savedPlayback.shuffle);
+      setRepeat(savedPlayback.repeat);
+      setPlaybackRate(savedPlayback.playbackRate || 1);
+      audioEngine.setPlaybackRate(savedPlayback.playbackRate || 1);
+
+      if (savedPlayback.currentTrackId && validIds.has(savedPlayback.currentTrackId)) {
+        const track = loadedTracks.find((tr) => tr.id === savedPlayback.currentTrackId);
+        if (track) {
+          setCurrentTrackId(track.id);
+          setCurrentTime(savedPlayback.currentTime || 0);
+          setDuration(track.duration || 0);
+          // Preload silently if cached offline
+          if (track.hasOfflineCopy) {
+            resolveMediaFile(track.id).then((blob) => {
+              if (blob) {
+                audioEngine.loadAndPlay(track, blob, savedPlayback.currentTime || 0, false).catch(() => {});
+              }
+            });
+          }
+        }
+      }
+    }
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    reloadFromDB();
+  }, [reloadFromDB]);
+
+  // Persist settings on change
+  useEffect(() => {
+    if (!ready) return;
+    saveSettings(settings).catch(() => {});
+    audioEngine.applySettings(settings.audio);
+  }, [settings, ready]);
+
+  // Persist playback state periodically
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => {
+      savePlaybackState({
+        currentTrackId,
+        queueIds,
+        currentTime,
+        shuffle,
+        repeat,
+        playbackRate,
+        updatedAt: Date.now(),
+      }).catch(() => {});
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [ready, currentTrackId, queueIds, Math.floor(currentTime / 3), shuffle, repeat, playbackRate]);
+
+  // Sleep timer interval
+  useEffect(() => {
+    if (!sleepTimerEndsAt) return;
+    const interval = window.setInterval(() => {
+      const remaining = sleepTimerEndsAt - Date.now();
+      if (remaining <= 0) {
+        audioEngine.pause();
+        setSleepTimerEndsAt(null);
+        notify('Sleep timer finished — playback paused.', 'info');
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [sleepTimerEndsAt, notify]);
+
+  const playTrackInternal = useCallback(
+    async (track: MediaTrack, newQueue?: MediaTrack[], openFullPlayer = false) => {
+      // Pause active video if playing
+      setActiveVideo(null);
+      const file = await resolveMediaFile(track.id);
+      if (!file) {
+        notify(
+          `"${track.title}" needs to be re-imported (browser didn't grant persistent access or offline caching was off).`,
+          'error'
+        );
+        return;
+      }
+
+      if (newQueue) {
+        setQueueIds(newQueue.map((item) => item.id));
+      } else if (!stateRef.current.queueIds.includes(track.id)) {
+        setQueueIds((prev) => [track.id, ...prev]);
+      }
+
+      setCurrentTrackId(track.id);
+      setCurrentTime(0);
+      setDuration(track.duration || 0);
+      if (openFullPlayer) setPlayerOpen(true);
+
+      const ok = await audioEngine.loadAndPlay(track, file, 0, true);
+      if (ok) {
+        const updated: MediaTrack = {
+          ...track,
+          playCount: track.playCount + 1,
+          lastPlayed: Date.now(),
+        };
+        setTracks((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        putTrack(updated).catch(() => {});
+      }
+    },
+    [notify]
+  );
+
+  const playNextInternal = useCallback(
+    async (fromEnded = false) => {
+      const st = stateRef.current;
+      if (fromEnded && st.sleepEndOfTrack) {
+        setSleepEndOfTrack(false);
+        audioEngine.pause();
+        notify('Sleep timer finished at end of track.', 'info');
+        return;
+      }
+      if (fromEnded && st.repeat === 'one' && st.currentTrackId) {
+        audioEngine.seek(0);
+        await audioEngine.play();
+        return;
+      }
+      const poolIds = st.queueIds.length > 0 ? st.queueIds : st.tracks.map((tr) => tr.id);
+      if (poolIds.length === 0) return;
+
+      const curIdx = st.currentTrackId ? poolIds.indexOf(st.currentTrackId) : -1;
+      let nextIdx = curIdx + 1;
+      if (st.shuffle && poolIds.length > 1) {
+        do {
+          nextIdx = Math.floor(Math.random() * poolIds.length);
+        } while (nextIdx === curIdx);
+      } else if (nextIdx >= poolIds.length) {
+        if (st.repeat === 'all' || !fromEnded) nextIdx = 0;
+        else {
+          audioEngine.pause();
+          return;
+        }
+      }
+      const nextTrack = st.tracks.find((tr) => tr.id === poolIds[nextIdx]);
+      if (nextTrack) {
+        await playTrackInternal(nextTrack);
+      }
+    },
+    [playTrackInternal, notify]
+  );
+
+  const playPrevInternal = useCallback(async () => {
+    const st = stateRef.current;
+    if (audioEngine.getCurrentTime() > 3) {
+      audioEngine.seek(0);
+      setCurrentTime(0);
+      return;
+    }
+    const poolIds = st.queueIds.length > 0 ? st.queueIds : st.tracks.map((tr) => tr.id);
+    if (poolIds.length === 0) return;
+    const curIdx = st.currentTrackId ? poolIds.indexOf(st.currentTrackId) : 0;
+    const prevIdx = curIdx <= 0 ? poolIds.length - 1 : curIdx - 1;
+    const prevTrack = st.tracks.find((tr) => tr.id === poolIds[prevIdx]);
+    if (prevTrack) {
+      await playTrackInternal(prevTrack);
+    }
+  }, [playTrackInternal]);
+
+  const togglePlay = useCallback(async () => {
+    const st = stateRef.current;
+    if (!st.currentTrackId) {
+      if (st.tracks.length > 0) {
+        await playTrackInternal(st.tracks[0], st.tracks, false);
+      }
+      return;
+    }
+    if (st.isPlaying) {
+      audioEngine.pause();
+    } else {
+      // If audio element has no src loaded yet (after reload), load current track first
+      if (audioEngine.getDuration() === 0) {
+        const track = st.tracks.find((tr) => tr.id === st.currentTrackId);
+        if (track) {
+          const file = await resolveMediaFile(track.id);
+          if (file) {
+            await audioEngine.loadAndPlay(track, file, st.currentTime, true);
+            return;
+          }
+          notify(`"${track.title}" needs to be re-imported to play.`, 'error');
+          return;
+        }
+      }
+      await audioEngine.play();
+    }
+  }, [playTrackInternal, notify]);
+
+  // Connect audioEngine callbacks once
+  useEffect(() => {
+    audioEngine.init({
+      onTimeUpdate: (time) => setCurrentTime(time),
+      onDurationChange: (dur) => {
+        setDuration(dur);
+        const id = stateRef.current.currentTrackId;
+        if (id && dur > 0) {
+          setTracks((prev) =>
+            prev.map((tr) => {
+              if (tr.id === id && Math.abs(tr.duration - dur) > 1) {
+                const updated = { ...tr, duration: dur };
+                putTrack(updated).catch(() => {});
+                return updated;
+              }
+              return tr;
+            })
+          );
+        }
+      },
+      onEnded: () => {
+        playNextInternal(true);
+      },
+      onPlayStateChange: (playing) => setIsPlaying(playing),
+      onEngineChange: (engine) => setEngineType(engine),
+      onError: (msg) => notify(msg, 'error'),
+      onMediaAction: (action, seekTime) => {
+        if (action === 'play') togglePlay();
+        else if (action === 'pause') audioEngine.pause();
+        else if (action === 'next') playNextInternal(false);
+        else if (action === 'prev') playPrevInternal();
+        else if (action === 'seekbackward') audioEngine.seek(audioEngine.getCurrentTime() - 10);
+        else if (action === 'seekforward') audioEngine.seek(audioEngine.getCurrentTime() + 10);
+        else if (action === 'seekto' && seekTime !== undefined) audioEngine.seek(seekTime);
+      },
+    });
+  }, [notify, playNextInternal, playPrevInternal, togglePlay]);
+
+  const importEntries = useCallback(
+    async (
+      entries: ImportedFileEntry[],
+      mode: 'auto' | 'audio' | 'video' = 'auto',
+      skipExistingByNameSize = false
+    ): Promise<ImportSummary> => {
+      if (entries.length === 0) {
+        return { addedTracks: 0, addedVideos: 0, duplicates: 0, skipped: 0, errors: [] };
+      }
+      setImportProgress({ active: true, current: 0, total: entries.length, fileName: '' });
+      const res = await importMediaEntries(entries, {
+        mode,
+        cacheOffline: settings.cacheOfflineCopies,
+        existingTracks: stateRef.current.tracks,
+        existingVideos: videos,
+        skipExistingByNameSize,
+        onProgress: (current, total, fileName) =>
+          setImportProgress({ active: true, current, total, fileName }),
+      });
+      setImportProgress({ active: false, current: 0, total: 0, fileName: '' });
+
+      if (res.tracks.length > 0) {
+        setTracks((prev) => [...res.tracks, ...prev]);
+      }
+      if (res.videos.length > 0) {
+        setVideos((prev) => [...res.videos, ...prev]);
+      }
+
+      const parts: string[] = [];
+      if (res.summary.addedTracks > 0) parts.push(`${res.summary.addedTracks} audio`);
+      if (res.summary.addedVideos > 0) parts.push(`${res.summary.addedVideos} video`);
+      if (res.summary.duplicates > 0) parts.push(`${res.summary.duplicates} duplicate(s) flagged`);
+      if (parts.length > 0) {
+        notify(`Imported ${parts.join(', ')}.`, 'success');
+      } else if (!skipExistingByNameSize && res.summary.skipped > 0) {
+        notify('No supported audio or video files found in selection.', 'info');
+      }
+      if (res.summary.errors.length > 0) {
+        notify(res.summary.errors[0], 'error');
+      }
+      return res.summary;
+    },
+    [settings.cacheOfflineCopies, videos, notify]
+  );
+
+  const importFromFiles = useCallback(
+    async (files: FileList | File[], mode: 'auto' | 'audio' | 'video' = 'auto') => {
+      return await importEntries(entriesFromFileList(files), mode);
+    },
+    [importEntries]
+  );
+
+  const linkAndScanFolder = useCallback(
+    async (mode: 'auto' | 'audio' | 'video' = 'auto') => {
+      try {
+        const { handle, entries } = await pickDirectoryViaFSAPIWithHandle();
+        const id = `dir-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const record: SavedDirectoryRecord = {
+          id,
+          name: handle.name,
+          addedAt: Date.now(),
+          lastScannedAt: Date.now(),
+          fileCount: entries.length,
+          handle,
+        };
+        await saveDirectoryRecord(record);
+        setLinkedFolders((prev) => [record, ...prev.filter((d) => d.name !== handle.name)]);
+        setFoldersNeedingPermission((prev) => prev.filter((pid) => pid !== id));
+        const summary = await importEntries(entries, mode, true);
+        if (summary.addedTracks === 0 && summary.addedVideos === 0) {
+          notify(`Linked "${handle.name}" — no new media files found.`, 'info');
+        }
+        return summary;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return null;
+        notify(err instanceof Error ? err.message : 'Folder access failed.', 'error');
+        return null;
+      }
+    },
+    [importEntries, notify]
+  );
+
+  const importFromFolderFSAPI = useCallback(
+    async (mode: 'auto' | 'audio' | 'video' = 'auto') => {
+      return await linkAndScanFolder(mode);
+    },
+    [linkAndScanFolder]
+  );
+
+  const rescanLinkedFolders = useCallback(
+    async (requestPermission = true) => {
+      if (linkedFolders.length === 0) {
+        notify('No linked folders yet. Grant folder access first.', 'info');
+        return 0;
+      }
+      let totalAdded = 0;
+      const stillNeeding: string[] = [];
+      for (const rec of linkedFolders) {
+        try {
+          const scan = await scanDirectoryHandle(rec.handle, requestPermission);
+          if (scan.permission === 'granted') {
+            const summary = await importEntries(scan.entries, 'auto', true);
+            totalAdded += summary.addedTracks + summary.addedVideos;
+            const updated: SavedDirectoryRecord = {
+              ...rec,
+              lastScannedAt: Date.now(),
+              fileCount: scan.entries.length,
+            };
+            await saveDirectoryRecord(updated);
+            setLinkedFolders((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+          } else {
+            stillNeeding.push(rec.id);
+          }
+        } catch {
+          stillNeeding.push(rec.id);
+        }
+      }
+      setFoldersNeedingPermission(stillNeeding);
+      if (totalAdded === 0 && stillNeeding.length === 0) {
+        notify('Library is up to date — no new files found.', 'success');
+      } else if (stillNeeding.length > 0) {
+        notify('Permission needed for one or more linked folders.', 'info');
+      }
+      return totalAdded;
+    },
+    [linkedFolders, importEntries, notify]
+  );
+
+  const removeLinkedFolder = useCallback(async (id: string) => {
+    await deleteDirectoryRecord(id);
+    setLinkedFolders((prev) => prev.filter((d) => d.id !== id));
+    setFoldersNeedingPermission((prev) => prev.filter((pid) => pid !== id));
+    notify('Linked folder removed.', 'info');
+  }, [notify]);
+
+  const dismissWelcome = useCallback(() => {
+    setWelcomeOpen(false);
+    saveMetaFlag('hasSeenWelcome', true).catch(() => {});
+  }, []);
+
+  const openWelcome = useCallback(() => {
+    setWelcomeOpen(true);
+  }, []);
+
+  const toggleFavoriteTrack = useCallback(async (trackId: string) => {
+    setTracks((prev) =>
+      prev.map((tr) => {
+        if (tr.id !== trackId) return tr;
+        const updated = { ...tr, favorite: !tr.favorite };
+        putTrack(updated).catch(() => {});
+        return updated;
+      })
+    );
+  }, []);
+
+  const updateTrackInfo = useCallback(async (track: MediaTrack) => {
+    setTracks((prev) => prev.map((tr) => (tr.id === track.id ? track : tr)));
+    await putTrack(track);
+    notify('Track metadata updated.', 'success');
+  }, [notify]);
+
+  const deleteTrack = useCallback(async (trackId: string) => {
+    if (stateRef.current.currentTrackId === trackId) {
+      audioEngine.stopAndClear();
+      setCurrentTrackId(null);
+      setCurrentTime(0);
+      setDuration(0);
+      setIsPlaying(false);
+    }
+    setTracks((prev) => prev.filter((tr) => tr.id !== trackId));
+    setQueueIds((prev) => prev.filter((id) => id !== trackId));
+    await dbDeleteTrack(trackId);
+    notify('Track removed from library.', 'info');
+  }, [notify]);
+
+  const removeDuplicates = useCallback(async () => {
+    const dups = stateRef.current.tracks.filter((tr) => tr.isDuplicateOf);
+    for (const d of dups) {
+      await dbDeleteTrack(d.id);
+    }
+    if (dups.length > 0) {
+      const ids = new Set(dups.map((d) => d.id));
+      setTracks((prev) => prev.filter((tr) => !ids.has(tr.id)));
+      setQueueIds((prev) => prev.filter((id) => !ids.has(id)));
+      notify(`Removed ${dups.length} duplicate track(s).`, 'success');
+    } else {
+      notify('No duplicates found.', 'info');
+    }
+    return dups.length;
+  }, [notify]);
+
+  const updateVideo = useCallback(async (video: VideoItem) => {
+    setVideos((prev) => prev.map((v) => (v.id === video.id ? video : v)));
+    await putVideo(video);
+  }, []);
+
+  const toggleFavoriteVideo = useCallback(async (videoId: string) => {
+    setVideos((prev) =>
+      prev.map((v) => {
+        if (v.id !== videoId) return v;
+        const next = { ...v, favorite: !v.favorite };
+        putVideo(next).catch(() => {});
+        return next;
+      })
+    );
+  }, []);
+
+  const toggleHiddenVideo = useCallback(async (videoId: string) => {
+    setVideos((prev) =>
+      prev.map((v) => {
+        if (v.id !== videoId) return v;
+        const next = { ...v, hidden: !v.hidden };
+        putVideo(next).catch(() => {});
+        notify(next.hidden ? 'Video hidden from main library.' : 'Video restored to library.', 'info');
+        return next;
+      })
+    );
+  }, [notify]);
+
+  const deleteVideo = useCallback(async (videoId: string) => {
+    if (activeVideo?.id === videoId) setActiveVideo(null);
+    setVideos((prev) => prev.filter((v) => v.id !== videoId));
+    await dbDeleteVideo(videoId);
+    notify('Video removed.', 'info');
+  }, [activeVideo, notify]);
+
+  const getSmartTracks = useCallback(
+    (rule: SmartPlaylistRule): MediaTrack[] => {
+      switch (rule) {
+        case 'favorites':
+          return tracks.filter((tr) => tr.favorite);
+        case 'most-played':
+          return [...tracks].filter((tr) => tr.playCount > 0).sort((a, b) => b.playCount - a.playCount);
+        case 'recently-added':
+          return [...tracks].sort((a, b) => b.dateAdded - a.dateAdded).slice(0, 30);
+        case 'recently-played':
+          return [...tracks].filter((tr) => tr.lastPlayed).sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0));
+        case 'opus-lossless':
+          return tracks.filter((tr) => ['opus', 'flac', 'wav', 'alac', 'aiff', 'aif'].includes(tr.extension.toLowerCase()));
+        case 'unplayed':
+          return tracks.filter((tr) => tr.playCount === 0);
+        default:
+          return [];
+      }
+    },
+    [tracks]
+  );
+
+  const allPlaylists = useMemo<Playlist[]>(() => {
+    const smart = SMART_PLAYLISTS.map((sp) => ({
+      ...sp,
+      trackIds: sp.smartRule ? getSmartTracks(sp.smartRule).map((tr) => tr.id) : [],
+    }));
+    return [...smart, ...customPlaylists];
+  }, [customPlaylists, getSmartTracks]);
+
+  const createPlaylist = useCallback(async (name: string, description = ''): Promise<Playlist> => {
+    const pl: Playlist = {
+      id: `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: name.trim() || 'Untitled Playlist',
+      description: description.trim(),
+      trackIds: [],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    setCustomPlaylists((prev) => [pl, ...prev]);
+    await putPlaylist(pl);
+    notify(`Created playlist "${pl.name}"`, 'success');
+    return pl;
+  }, [notify]);
+
+  const renamePlaylist = useCallback(async (id: string, name: string, description?: string) => {
+    setCustomPlaylists((prev) =>
+      prev.map((p) => {
+        if (p.id !== id) return p;
+        const next = { ...p, name: name.trim() || p.name, description: description ?? p.description, updatedAt: Date.now() };
+        putPlaylist(next).catch(() => {});
+        return next;
+      })
+    );
+  }, []);
+
+  const deletePlaylist = useCallback(async (id: string) => {
+    setCustomPlaylists((prev) => prev.filter((p) => p.id !== id));
+    await dbDeletePlaylist(id);
+    notify('Playlist deleted.', 'info');
+  }, [notify]);
+
+  const addTrackToPlaylist = useCallback(async (playlistId: string, trackId: string) => {
+    setCustomPlaylists((prev) =>
+      prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        if (p.trackIds.includes(trackId)) {
+          notify('Already in this playlist.', 'info');
+          return p;
+        }
+        const next = { ...p, trackIds: [...p.trackIds, trackId], updatedAt: Date.now() };
+        putPlaylist(next).catch(() => {});
+        notify(`Added to "${p.name}"`, 'success');
+        return next;
+      })
+    );
+  }, [notify]);
+
+  const removeTrackFromPlaylist = useCallback(async (playlistId: string, trackId: string) => {
+    setCustomPlaylists((prev) =>
+      prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        const next = { ...p, trackIds: p.trackIds.filter((id) => id !== trackId), updatedAt: Date.now() };
+        putPlaylist(next).catch(() => {});
+        return next;
+      })
+    );
+  }, []);
+
+  const reorderPlaylistTracks = useCallback(async (playlistId: string, trackIds: string[]) => {
+    setCustomPlaylists((prev) =>
+      prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        const next = { ...p, trackIds, updatedAt: Date.now() };
+        putPlaylist(next).catch(() => {});
+        return next;
+      })
+    );
+  }, []);
+
+  const openVideo = useCallback((video: VideoItem) => {
+    audioEngine.pause();
+    setPlayerOpen(false);
+    setActiveVideo(video);
+  }, []);
+
+  const closeVideo = useCallback(() => setActiveVideo(null), []);
+
+  const setSleepTimer = useCallback((minutes: number | null, endOfTrack = false) => {
+    if (endOfTrack) {
+      setSleepTimerEndsAt(null);
+      setSleepEndOfTrack(true);
+      notify('Sleep timer set: end of current track.', 'info');
+      return;
+    }
+    setSleepEndOfTrack(false);
+    if (!minutes) {
+      setSleepTimerEndsAt(null);
+      notify('Sleep timer cleared.', 'info');
+    } else {
+      setSleepTimerEndsAt(Date.now() + minutes * 60 * 1000);
+      notify(`Sleep timer set for ${minutes} min.`, 'info');
+    }
+  }, [notify]);
+
+  const addSearchHistory = useCallback((q: string) => {
+    const clean = q.trim();
+    if (!clean) return;
+    setSearchHistory((prev) => {
+      const next = [clean, ...prev.filter((item) => item.toLowerCase() !== clean.toLowerCase())].slice(0, 12);
+      saveSearchHistory(next).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const clearSearchHistory = useCallback(() => {
+    setSearchHistory([]);
+    saveSearchHistory([]).catch(() => {});
+  }, []);
+
+  const triggerInstall = useCallback(async () => {
+    if (isInstalled) {
+      notify('Auralis is already installed as an app.', 'info');
+      return;
+    }
+    if (!installPrompt) {
+      setInstallGuideOpen(true);
+      return;
+    }
+    try {
+      await installPrompt.prompt();
+      const res = await installPrompt.userChoice;
+      if (res.outcome === 'accepted') {
+        setInstallPrompt(null);
+      } else {
+        setInstallGuideOpen(true);
+      }
+    } catch {
+      setInstallGuideOpen(true);
+    }
+  }, [installPrompt, isInstalled, notify]);
+
+  const wipeAllData = useCallback(async () => {
+    audioEngine.stopAndClear();
+    await clearAllData();
+    setTracks([]);
+    setVideos([]);
+    setCustomPlaylists([]);
+    setLinkedFolders([]);
+    setFoldersNeedingPermission([]);
+    setCurrentTrackId(null);
+    setQueueIds([]);
+    setCurrentTime(0);
+    setDuration(0);
+    setIsPlaying(false);
+    setSettings(DEFAULT_SETTINGS);
+    notify('All library data cleared.', 'info');
+  }, [notify]);
+
+  const value: AppContextValue = {
+    ready,
+    settings,
+    resolvedTheme,
+    tracks,
+    videos,
+    customPlaylists,
+    allPlaylists,
+    activeTab,
+    setActiveTab,
+    musicSubTabHint,
+    setMusicSubTabHint,
+    linkedFolders,
+    foldersNeedingPermission,
+    welcomeOpen,
+    dismissWelcome,
+    openWelcome,
+    installGuideOpen,
+    setInstallGuideOpen,
+    searchQuery,
+    setSearchQuery,
+    searchHistory,
+    addSearchHistory,
+    clearSearchHistory,
+    currentTrack,
+    queueIds,
+    isPlaying,
+    currentTime,
+    duration,
+    shuffle,
+    repeat,
+    playbackRate,
+    engineType,
+    playerOpen,
+    setPlayerOpen,
+    sleepTimerEndsAt,
+    sleepEndOfTrack,
+    setSleepTimer,
+    activeVideo,
+    openVideo,
+    closeVideo,
+    importModalOpen,
+    setImportModalOpen,
+    importModeHint,
+    openImportModal: (mode = 'auto') => {
+      setImportModeHint(mode);
+      setImportModalOpen(true);
+    },
+    importProgress,
+    searchModalOpen,
+    setSearchModalOpen,
+    editingTrack,
+    setEditingTrack,
+    addToPlaylistTrack,
+    setAddToPlaylistTrack,
+    eqModalOpen,
+    setEqModalOpen,
+    playTrack: playTrackInternal,
+    togglePlay,
+    playNext: () => playNextInternal(false),
+    playPrev: playPrevInternal,
+    seekTo: (time) => {
+      audioEngine.seek(time);
+      setCurrentTime(time);
+    },
+    toggleShuffle: () => setShuffle((s) => !s),
+    cycleRepeat: () => setRepeat((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off')),
+    setPlaybackSpeed: (rate) => {
+      setPlaybackRate(rate);
+      audioEngine.setPlaybackRate(rate);
+    },
+    addToQueue: (track) => {
+      setQueueIds((prev) => (prev.includes(track.id) ? prev : [...prev, track.id]));
+      notify(`Queued "${track.title}"`, 'info');
+    },
+    removeFromQueue: (trackId) => setQueueIds((prev) => prev.filter((id) => id !== trackId)),
+    moveInQueue: (fromIdx, toIdx) => {
+      setQueueIds((prev) => {
+        const copy = [...prev];
+        const [moved] = copy.splice(fromIdx, 1);
+        copy.splice(toIdx, 0, moved);
+        return copy;
+      });
+    },
+    clearQueue: () => setQueueIds(currentTrackId ? [currentTrackId] : []),
+    importEntries,
+    importFromFiles,
+    importFromFolderFSAPI,
+    linkAndScanFolder,
+    rescanLinkedFolders,
+    removeLinkedFolder,
+    toggleFavoriteTrack,
+    updateTrackInfo,
+    deleteTrack,
+    removeDuplicates,
+    updateVideo,
+    toggleFavoriteVideo,
+    toggleHiddenVideo,
+    deleteVideo,
+    getSmartTracks,
+    createPlaylist,
+    renamePlaylist,
+    deletePlaylist,
+    addTrackToPlaylist,
+    removeTrackFromPlaylist,
+    reorderPlaylistTracks,
+    updateAppearance: (patch) =>
+      setSettings((s) => ({ ...s, appearance: { ...s.appearance, ...patch } })),
+    updateAudio: (patch) =>
+      setSettings((s) => ({ ...s, audio: { ...s.audio, ...patch } })),
+    updateVideoSettings: (patch) =>
+      setSettings((s) => ({ ...s, video: { ...s.video, ...patch } })),
+    setLanguage: (language) => setSettings((s) => ({ ...s, language })),
+    setCacheOfflineCopies: (cacheOfflineCopies) => setSettings((s) => ({ ...s, cacheOfflineCopies })),
+    wipeAllData,
+    reloadFromDB,
+    installPrompt,
+    triggerInstall,
+    isInstalled,
+    isOnline,
+    toasts,
+    notify,
+    tr: (key) => t(settings.language, key),
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+};
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}
