@@ -21,6 +21,7 @@ import { Artwork } from './Artwork';
 import { formatDuration } from '../services/formatSupport';
 import { PLAYER_STYLES } from '../services/defaults';
 import { audioEngine } from '../services/audioEngine';
+import { registerBackHandler } from '../services/nativeMedia';
 
 type PlayerPanel = 'art' | 'lyrics' | 'queue';
 
@@ -67,6 +68,31 @@ export const FullPlayer: React.FC = () => {
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  // Android Back Button: close inner popover/panel before minimizing FullPlayer
+  useEffect(() => {
+    if (!playerOpen) return;
+    if (!stylePickerOpen && !sleepMenuOpen && !speedMenuOpen && panel === 'art') return;
+    return registerBackHandler(() => {
+      if (stylePickerOpen) {
+        setStylePickerOpen(false);
+        return true;
+      }
+      if (sleepMenuOpen) {
+        setSleepMenuOpen(false);
+        return true;
+      }
+      if (speedMenuOpen) {
+        setSpeedMenuOpen(false);
+        return true;
+      }
+      if (panel !== 'art') {
+        setPanel('art');
+        return true;
+      }
+      return false;
+    });
+  }, [playerOpen, stylePickerOpen, sleepMenuOpen, speedMenuOpen, panel]);
 
   // Subtle live visualizer for gradient & xiaomi styles when Web Audio FX is connected
   useEffect(() => {

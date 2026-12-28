@@ -3,7 +3,6 @@ import { AppProvider, useApp } from './context/AppContext';
 import { MiniPlayer } from './components/MiniPlayer';
 import { FullPlayer } from './components/FullPlayer';
 import { VideoPlayerModal } from './components/VideoPlayerModal';
-import { ImportModal } from './components/ImportModal';
 import { SearchModal } from './components/SearchModal';
 import { EditTrackModal } from './components/EditTrackModal';
 import { AddToPlaylistModal } from './components/AddToPlaylistModal';
@@ -66,7 +65,6 @@ const AppShell: React.FC = () => {
       {/* Fullscreen & Overlay Modals */}
       <FullPlayer />
       <VideoPlayerModal />
-      <ImportModal />
       <SearchModal />
       <EditTrackModal />
       <AddToPlaylistModal />

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CloudOff,
   Copy,
@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { MediaTrack } from '../types/media';
 import { formatBytes, formatDuration } from '../services/formatSupport';
+import { registerBackHandler } from '../services/nativeMedia';
 import { useApp } from '../context/AppContext';
 import { Artwork } from './Artwork';
 
@@ -43,10 +44,27 @@ export const TrackRow: React.FC<TrackRowProps> = ({
     setAddToPlaylistTrack,
     setEditingTrack,
     deleteTrack,
+    hydrateTrackArtwork,
     notify,
     tr,
   } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Lazy load embedded/MediaStore album art on Android APK
+  useEffect(() => {
+    if (track.nativeMediaId && !track.artwork) {
+      hydrateTrackArtwork(track);
+    }
+  }, [track.id, track.nativeMediaId, track.artwork, hydrateTrackArtwork]);
+
+  // Close 3-dot menu on hardware Back press
+  useEffect(() => {
+    if (!menuOpen) return;
+    return registerBackHandler(() => {
+      setMenuOpen(false);
+      return true;
+    });
+  }, [menuOpen]);
 
   const active = currentTrack?.id === track.id;
   const extUpper = track.extension.toUpperCase();

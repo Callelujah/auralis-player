@@ -10,6 +10,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'capacitor.config.ts'
+      - 'android-native/**'
       - 'vite.config.ts'
       - '.github/workflows/build-android-apk.yml'
   workflow_dispatch:
@@ -67,6 +68,7 @@ jobs:
         run: |
           rm -rf android
           npx cap add android
+          cp -r android-native/app/src/main/java/* android/app/src/main/java/
           npx cap sync android
 
       - name: Generate Aura neon launcher icons & splash
@@ -162,7 +164,7 @@ jobs:
           gradle = open(gp, encoding="utf-8").read()
           build_num = max(1, int(os.environ.get("BUILD_NUM", "1")))
           gradle = re.sub(r"versionCode\s+\d+", f"versionCode {build_num}", gradle)
-          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.1.2"', gradle)
+          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.2.0"', gradle)
           open(gp, "w", encoding="utf-8").write(gradle)
 
           # 3. Dark status bar / window background to prevent white flash
@@ -203,20 +205,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: aura-latest
-          name: Aura v2.1.2 — Android APK
+          name: Aura v2.2.0 — Android APK
           body: |
-            ## Aura v2.1.2 — Android APK
+            ## Aura v2.2.0 — Android APK
             **Developed by Mohannad Gamal**
 
             Download **`Aura.apk`** below and open it on your Android phone to install.
             *(If Android asks, enable "Install unknown apps" for your browser/file manager once.)*
 
-            - Offline standalone Android app (Capacitor 7)
-            - Clean minimal home layout with no bottom nav bar
-            - Rotating vinyl floating mini-player
-            - Neon eighth-note Aura icon & 6 modern themes
-            - OPUS, MP3, FLAC, WAV, M4A, OGG, MP4, WebM, MKV support
-            - 10-band Equalizer, Smart Playlists, Arabic RTL
+            ### What's New in v2.2.0
+            - **Automatic Native Android Media Scan (MediaStore)** — requests Audio & Video permission on launch and automatically brings all songs & videos (`OPUS`, `MP3`, `FLAC`, `WAV`, `M4A`, `OGG`, `AAC`, `MP4`, `MKV`, `WebM`, `MOV`) into Aura!
+            - **Zero Manual File Upload UI** — completely removed manual import/upload buttons.
+            - **Fixed Android Back Button** — closes open menus, modals, players, Settings sections, and sub-pages step-by-step back to Home instead of exiting immediately (and minimizes cleanly while music keeps playing!).
+            - **Direct native streaming playback** with fast seek and lazy album art / video thumbnails.
           files: Aura.apk
           prerelease: false
           make_latest: 'true'

@@ -6,8 +6,6 @@ import {
   Disc3,
   Download,
   Folder,
-  FolderPlus,
-  FolderSync,
   Play,
   RefreshCw,
   Search,
@@ -16,6 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { registerBackHandler } from '../services/nativeMedia';
 import { TrackRow } from '../components/TrackRow';
 import { Artwork } from '../components/Artwork';
 import { formatBytes } from '../services/formatSupport';
@@ -27,17 +26,18 @@ export const MusicLibraryPage: React.FC = () => {
   const {
     tracks,
     playTrack,
-    openImportModal,
     removeDuplicates,
     toggleShuffle,
     setActiveTab,
     musicSubTabHint,
     setSearchModalOpen,
     isInstalled,
+    isNativeApp,
+    nativePermission,
+    scanningDevice,
+    requestAndScanDeviceMedia,
+    rescanDeviceMedia,
     triggerInstall,
-    linkedFolders,
-    foldersNeedingPermission,
-    rescanLinkedFolders,
     tr,
   } = useApp();
   const [subTab, setSubTab] = useState<SubTab>(musicSubTabHint || 'songs');
@@ -50,6 +50,15 @@ export const MusicLibraryPage: React.FC = () => {
     setSubTab(musicSubTabHint);
     setSelectedGroup(null);
   }, [musicSubTabHint]);
+
+  // Android Back Button: group detail -> groups list
+  useEffect(() => {
+    if (!selectedGroup) return;
+    return registerBackHandler(() => {
+      setSelectedGroup(null);
+      return true;
+    });
+  }, [selectedGroup]);
 
   const duplicateCount = useMemo(() => tracks.filter((t) => t.isDuplicateOf).length, [tracks]);
 
@@ -132,14 +141,14 @@ export const MusicLibraryPage: React.FC = () => {
           </div>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
-          {linkedFolders.length > 0 && (
+          {isNativeApp && (
             <button
-              onClick={() => rescanLinkedFolders(true)}
-              aria-label="Rescan linked folders"
-              title={tr('rescanFolders')}
+              onClick={() => (nativePermission?.granted ? rescanDeviceMedia(false) : requestAndScanDeviceMedia())}
+              aria-label="Scan device media"
+              title="Scan device media"
               className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
             >
-              <RefreshCw className="w-[18px] h-[18px]" />
+              <RefreshCw className={`w-[18px] h-[18px] ${scanningDevice ? 'animate-spin text-accent' : ''}`} />
             </button>
           )}
           <button
@@ -149,15 +158,7 @@ export const MusicLibraryPage: React.FC = () => {
           >
             <Search className="w-[19px] h-[19px]" />
           </button>
-          <button
-            onClick={() => openImportModal('audio')}
-            aria-label="Import audio"
-            title={tr('importAudio')}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-          >
-            <FolderPlus className="w-[19px] h-[19px]" />
-          </button>
-          {!isInstalled && (
+          {!isInstalled && !isNativeApp && (
             <button
               onClick={triggerInstall}
               aria-label="Install app"
@@ -191,39 +192,33 @@ export const MusicLibraryPage: React.FC = () => {
         })}
       </div>
 
-      {/* Linked folder permission reconnect chip */}
-      {foldersNeedingPermission.length > 0 && (
-        <button
-          onClick={() => rescanLinkedFolders(true)}
-          className="w-full px-3.5 py-2.5 rounded-2xl bg-accent-soft flex items-center justify-between gap-2 text-left cursor-pointer"
-        >
-          <span className="flex items-center gap-2 text-xs font-semibold text-[var(--text)] truncate">
-            <FolderSync className="w-4 h-4 text-accent shrink-0" />
-            Grant permission to auto-refresh linked folders
-          </span>
-          <span className="text-[11px] font-bold text-accent shrink-0">Refresh</span>
-        </button>
-      )}
-
       {tracks.length === 0 ? (
-        <div className="py-8 px-4 rounded-2xl surface-card flex items-center justify-between gap-3">
+        <div className="py-6 px-4 rounded-2xl surface-card flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
               <Disc3 className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <p className="text-[13px] font-bold text-[var(--text)]">No music files yet</p>
+              <p className="text-[13px] font-bold text-[var(--text)]">
+                {isNativeApp ? 'No audio files yet' : 'Auto-scan requires Aura APK'}
+              </p>
               <p className="text-[11px] text-[var(--text-secondary)] truncate">
                 OPUS, MP3, FLAC, WAV, OGG, AAC, M4A
               </p>
             </div>
           </div>
           <button
-            onClick={() => openImportModal('audio')}
+            onClick={() =>
+              isNativeApp
+                ? nativePermission?.granted
+                  ? rescanDeviceMedia(false)
+                  : requestAndScanDeviceMedia()
+                : triggerInstall()
+            }
             className="h-9 px-3.5 rounded-full text-white text-xs font-semibold shrink-0 cursor-pointer"
             style={{ background: 'var(--accent)' }}
           >
-            {tr('importMedia')}
+            {isNativeApp ? (nativePermission?.granted ? 'Scan' : 'Allow') : tr('installApp')}
           </button>
         </div>
       ) : (

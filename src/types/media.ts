@@ -72,10 +72,14 @@ export interface MediaTrack {
   dominantColors?: [string, string, string];
   lyrics?: string;
   fingerprint: string; // duplicate detection hash
-  sourceType: 'handle' | 'blob' | 'session';
+  sourceType: 'handle' | 'blob' | 'session' | 'native';
   hasOfflineCopy: boolean;
   isDuplicateOf?: string;
   playbackSupport: 'full' | 'partial' | 'fallback' | 'unsupported';
+  nativeUrl?: string;
+  nativeContentUri?: string;
+  nativeMediaId?: string;
+  albumId?: string;
 }
 
 export interface VideoItem {
@@ -97,9 +101,12 @@ export interface VideoItem {
   hidden: boolean;
   thumbnail?: string;
   fingerprint: string;
-  sourceType: 'handle' | 'blob' | 'session';
+  sourceType: 'handle' | 'blob' | 'session' | 'native';
   hasOfflineCopy: boolean;
   playbackSupport: 'full' | 'partial' | 'unsupported';
+  nativeUrl?: string;
+  nativeContentUri?: string;
+  nativeMediaId?: string;
 }
 
 export interface Playlist {

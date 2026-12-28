@@ -29,6 +29,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { openNativeAppSettings, registerBackHandler } from '../services/nativeMedia';
 import {
   ACCENT_PRESETS,
   APP_VERSION,
@@ -78,11 +79,12 @@ export const SettingsPage: React.FC = () => {
     reloadFromDB,
     triggerInstall,
     isInstalled,
+    isNativeApp,
+    nativePermission,
+    scanningDevice,
+    requestAndScanDeviceMedia,
+    rescanDeviceMedia,
     installPrompt,
-    linkedFolders,
-    linkAndScanFolder,
-    rescanLinkedFolders,
-    removeLinkedFolder,
     openWelcome,
     sleepTimerEndsAt,
     sleepEndOfTrack,
@@ -113,6 +115,15 @@ export const SettingsPage: React.FC = () => {
 
   useEffect(() => {
     refreshStorage();
+  }, [section]);
+
+  // Android Back Button: close Settings sub-section -> Settings root
+  useEffect(() => {
+    if (section === 'root') return;
+    return registerBackHandler(() => {
+      setSection('root');
+      return true;
+    });
   }, [section]);
 
   const app = settings.appearance;
@@ -317,37 +328,54 @@ export const SettingsPage: React.FC = () => {
           </div>
         </header>
 
-        {/* Compact Permanent Install App Banner */}
-        <section className="p-3.5 rounded-2xl surface-card flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <img src="/icons/icon.svg" alt="Aura" className="w-11 h-11 rounded-2xl shrink-0 shadow" />
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-bold text-[var(--text)]">
-                {isInstalled ? tr('appInstalled') : tr('downloadApp')}
-              </p>
-              <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                {isInstalled
-                  ? 'Running in standalone app mode'
-                  : installPrompt
-                    ? 'Ready — tap to install Aura'
-                    : 'Add Aura to your home screen'}
-              </p>
+        {/* Compact Permanent Install App Banner (Web only; Native badge inside APK) */}
+        {isNativeApp ? (
+          <section className="p-3.5 rounded-2xl surface-card flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <img src="/icons/icon.svg" alt="Aura" className="w-11 h-11 rounded-2xl shrink-0 shadow" />
+              <div className="min-w-0">
+                <p className="text-[13.5px] font-bold text-[var(--text)]">Aura Android App</p>
+                <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                  Auto MediaStore access enabled • Offline ready
+                </p>
+              </div>
             </div>
-          </div>
-          {isInstalled ? (
             <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 text-[10.5px] font-bold flex items-center gap-1 shrink-0">
-              <CheckCircle2 className="w-3 h-3" /> OK
+              <CheckCircle2 className="w-3 h-3" /> APK
             </span>
-          ) : (
-            <button
-              onClick={triggerInstall}
-              className="h-9 px-4 rounded-full text-white text-xs font-semibold shrink-0 active:scale-95 transition-transform cursor-pointer"
-              style={{ background: 'var(--accent)' }}
-            >
-              {tr('installApp')}
-            </button>
-          )}
-        </section>
+          </section>
+        ) : (
+          <section className="p-3.5 rounded-2xl surface-card flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <img src="/icons/icon.svg" alt="Aura" className="w-11 h-11 rounded-2xl shrink-0 shadow" />
+              <div className="min-w-0">
+                <p className="text-[13.5px] font-bold text-[var(--text)]">
+                  {isInstalled ? tr('appInstalled') : tr('downloadApp')}
+                </p>
+                <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                  {isInstalled
+                    ? 'Running in standalone app mode'
+                    : installPrompt
+                      ? 'Ready — tap to install Aura'
+                      : 'Add Aura to your home screen'}
+                </p>
+              </div>
+            </div>
+            {isInstalled ? (
+              <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 text-[10.5px] font-bold flex items-center gap-1 shrink-0">
+                <CheckCircle2 className="w-3 h-3" /> OK
+              </span>
+            ) : (
+              <button
+                onClick={triggerInstall}
+                className="h-9 px-4 rounded-full text-white text-xs font-semibold shrink-0 active:scale-95 transition-transform cursor-pointer"
+                style={{ background: 'var(--accent)' }}
+              >
+                {tr('installApp')}
+              </button>
+            )}
+          </section>
+        )}
 
         {/* Structured Android Settings Menu */}
         <div className="surface-card rounded-2xl overflow-hidden android-list-divider">
@@ -916,64 +944,63 @@ export const SettingsPage: React.FC = () => {
           <section className="p-4 rounded-2xl surface-card space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <FolderSync className="w-4 h-4 text-amber-500" />
-                <h2 className="text-sm font-bold text-[var(--text)]">{tr('linkedFolders')}</h2>
+                <FolderSync className="w-4 h-4 text-emerald-500" />
+                <h2 className="text-sm font-bold text-[var(--text)]">Automatic Media Scan</h2>
               </div>
-              <button
-                onClick={() => linkAndScanFolder('auto')}
-                className="h-8 px-3 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-[11px] font-semibold hover:bg-[var(--bg-hover)] cursor-pointer"
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  isNativeApp
+                    ? nativePermission?.granted
+                      ? 'bg-emerald-500/15 text-emerald-500'
+                      : 'bg-amber-500/15 text-amber-500'
+                    : 'bg-[var(--bg-subtle)] text-[var(--text-muted)]'
+                }`}
               >
-                + Link Folder
-              </button>
+                {isNativeApp
+                  ? nativePermission?.granted
+                    ? 'Permission Granted'
+                    : 'Permission Needed'
+                  : 'APK Only'}
+              </span>
             </div>
 
-            {linkedFolders.length === 0 ? (
-              <p className="text-[11px] text-[var(--text-muted)]">
-                No persistent folders linked yet. Link your Music or Videos folder to auto-refresh newly added files.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {linkedFolders.map((dir) => (
-                  <div
-                    key={dir.id}
-                    className="px-3 py-2.5 rounded-xl bg-[var(--bg-subtle)] flex items-center justify-between gap-2"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Folder className="w-4 h-4 text-amber-500 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-[var(--text)] truncate">{dir.name}</p>
-                        <p className="text-[10px] text-[var(--text-muted)]">
-                          {dir.fileCount} file(s) • {new Date(dir.lastScannedAt).toLocaleDateString()}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => removeLinkedFolder(dir.id)}
-                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-rose-500 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+            <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
+              {isNativeApp
+                ? 'Aura automatically reads all audio and video files directly from your Android storage (OPUS, MP3, FLAC, WAV, M4A, OGG, MP4, MKV, WebM, MOV) whenever you launch or resume the app.'
+                : 'Automatic device-wide scanning works inside the native Aura Android App (APK). Manual file uploads have been removed for a seamless native experience.'}
+            </p>
 
             <div className="flex flex-wrap gap-2 pt-1">
-              {linkedFolders.length > 0 && (
+              {isNativeApp ? (
+                <>
+                  <button
+                    onClick={() =>
+                      nativePermission?.granted
+                        ? rescanDeviceMedia(false)
+                        : requestAndScanDeviceMedia()
+                    }
+                    className="h-9 px-3.5 rounded-full text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    style={{ background: 'var(--accent)' }}
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${scanningDevice ? 'animate-spin' : ''}`} />
+                    {nativePermission?.granted ? 'Scan Device Now' : tr('grantAccess')}
+                  </button>
+                  <button
+                    onClick={() => openNativeAppSettings()}
+                    className="h-9 px-3.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-xs font-semibold cursor-pointer"
+                  >
+                    Android Permissions
+                  </button>
+                </>
+              ) : (
                 <button
-                  onClick={() => rescanLinkedFolders(true)}
-                  className="h-8 px-3 rounded-full text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
+                  onClick={openWelcome}
+                  className="h-9 px-3.5 rounded-full text-white text-xs font-semibold cursor-pointer"
                   style={{ background: 'var(--accent)' }}
                 >
-                  <RefreshCw className="w-3 h-3" /> {tr('rescanFolders')}
+                  Open Welcome Guide
                 </button>
               )}
-              <button
-                onClick={openWelcome}
-                className="h-8 px-3 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)] text-[11px] font-semibold cursor-pointer"
-              >
-                Folder Welcome Guide
-              </button>
             </div>
           </section>
 
@@ -1139,7 +1166,7 @@ export const SettingsPage: React.FC = () => {
             <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold text-[var(--text)]">Service Worker & App Shell</p>
-                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.1.2</p>
+                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.2.0</p>
               </div>
               <button
                 onClick={handleCheckUpdates}

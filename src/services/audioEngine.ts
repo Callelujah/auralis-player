@@ -314,6 +314,69 @@ class AuraAudioEngine {
     this.fallbackPlaying = false;
   }
 
+  public async loadAndPlayUrl(track: MediaTrack, url: string, startTime = 0, autoPlay = true): Promise<boolean> {
+    this.stopFallbackSource();
+    this.usingDecodeFallback = false;
+    this.decodedBuffer = null;
+    this.currentTrack = track;
+
+    if (this.objectUrl) {
+      URL.revokeObjectURL(this.objectUrl);
+      this.objectUrl = null;
+    }
+
+    this.audio.src = url;
+    this.audio.playbackRate = this.fallbackRate;
+    if (this.currentSettings) {
+      this.audio.volume = Math.max(0, Math.min(1, this.currentSettings.volume));
+    }
+
+    this.updateMediaSessionMetadata(track);
+
+    if (this.currentSettings?.useWebAudioFX && !this.fxConnected) {
+      try {
+        this.connectMediaElementFX();
+        this.updateFXParams(this.currentSettings);
+      } catch {
+        // continue native
+      }
+    }
+
+    this.setEngineType(this.fxConnected && this.currentSettings?.useWebAudioFX ? 'webaudio-fx' : 'native-html5');
+
+    if (startTime > 0) {
+      this.audio.addEventListener(
+        'loadedmetadata',
+        () => {
+          if (Number.isFinite(this.audio.duration) && startTime < this.audio.duration - 1) {
+            this.audio.currentTime = startTime;
+          }
+        },
+        { once: true }
+      );
+    }
+
+    if (!autoPlay) return true;
+
+    try {
+      await this.audio.play();
+      return true;
+    } catch {
+      try {
+        const resp = await fetch(url);
+        const blob = await resp.blob();
+        return await this.tryWebAudioDecodeFallback(track, blob, startTime);
+      } catch {
+        this.setEngineType('unsupported');
+        this.callbacks?.onPlayStateChange(false);
+        this.callbacks?.onError(
+          `Cannot decode .${track.extension.toUpperCase()} (${track.title}) on this Android WebView.`
+        );
+        return false;
+      }
+    }
+  }
+
   public async loadAndPlay(track: MediaTrack, file: Blob | File, startTime = 0, autoPlay = true): Promise<boolean> {
     this.stopFallbackSource();
     this.usingDecodeFallback = false;

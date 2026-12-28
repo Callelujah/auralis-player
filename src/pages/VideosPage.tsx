@@ -1,30 +1,36 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Download,
   Eye,
   EyeOff,
   Film,
-  FolderPlus,
   Heart,
   Play,
+  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { registerBackHandler } from '../services/nativeMedia';
 import { formatBytes, formatDuration } from '../services/formatSupport';
 
 export const VideosPage: React.FC = () => {
   const {
     videos,
     openVideo,
-    openImportModal,
     setActiveTab,
     toggleFavoriteVideo,
     toggleHiddenVideo,
     deleteVideo,
     setSearchModalOpen,
     isInstalled,
+    isNativeApp,
+    nativePermission,
+    scanningDevice,
+    requestAndScanDeviceMedia,
+    rescanDeviceMedia,
+    hydrateVideoThumbnail,
     triggerInstall,
     settings,
     updateVideoSettings,
@@ -32,6 +38,15 @@ export const VideosPage: React.FC = () => {
   } = useApp();
 
   const [filter, setFilter] = useState<'all' | 'recent' | 'favorites' | 'hidden'>('all');
+
+  // Android Back Button: filter sub-tab -> 'all'
+  useEffect(() => {
+    if (filter === 'all') return;
+    return registerBackHandler(() => {
+      setFilter('all');
+      return true;
+    });
+  }, [filter]);
 
   const visibleVideos = useMemo(() => {
     if (filter === 'hidden') return videos.filter((v) => v.hidden);
@@ -70,6 +85,16 @@ export const VideosPage: React.FC = () => {
           </div>
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
+          {isNativeApp && (
+            <button
+              onClick={() => (nativePermission?.granted ? rescanDeviceMedia(false) : requestAndScanDeviceMedia())}
+              aria-label="Scan videos"
+              title="Scan device videos"
+              className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            >
+              <RefreshCw className={`w-[18px] h-[18px] ${scanningDevice ? 'animate-spin text-accent' : ''}`} />
+            </button>
+          )}
           <button
             onClick={() => setSearchModalOpen(true)}
             aria-label="Search"
@@ -77,15 +102,7 @@ export const VideosPage: React.FC = () => {
           >
             <Search className="w-[19px] h-[19px]" />
           </button>
-          <button
-            onClick={() => openImportModal('video')}
-            aria-label="Import videos"
-            title={tr('importVideos')}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-          >
-            <FolderPlus className="w-[19px] h-[19px]" />
-          </button>
-          {!isInstalled && (
+          {!isInstalled && !isNativeApp && (
             <button
               onClick={triggerInstall}
               aria-label="Install app"
@@ -150,17 +167,26 @@ export const VideosPage: React.FC = () => {
           </div>
           {filter === 'all' && (
             <button
-              onClick={() => openImportModal('video')}
+              onClick={() =>
+                isNativeApp
+                  ? nativePermission?.granted
+                    ? rescanDeviceMedia(false)
+                    : requestAndScanDeviceMedia()
+                  : triggerInstall()
+              }
               className="h-9 px-3.5 rounded-full text-white text-xs font-semibold shrink-0 cursor-pointer"
               style={{ background: 'var(--accent)' }}
             >
-              {tr('importMedia')}
+              {isNativeApp ? (nativePermission?.granted ? 'Scan' : 'Allow') : tr('installApp')}
             </button>
           )}
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3">
           {visibleVideos.map((v) => {
+            if (v.nativeMediaId && !v.thumbnail) {
+              hydrateVideoThumbnail(v);
+            }
             const resumePct =
               v.duration > 0 && v.resumePosition > 2
                 ? Math.min(100, (v.resumePosition / v.duration) * 100)

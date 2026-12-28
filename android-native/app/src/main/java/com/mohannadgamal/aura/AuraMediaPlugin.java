@@ -1,0 +1,485 @@
+package com.mohannadgamal.aura;
+
+import android.Manifest;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.util.Base64;
+import android.util.Size;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+@CapacitorPlugin(
+    name = "AuraMedia",
+    permissions = {
+        @Permission(alias = "audio", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
+        @Permission(alias = "video", strings = { Manifest.permission.READ_MEDIA_VIDEO }),
+        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
+    }
+)
+public class AuraMediaPlugin extends Plugin {
+
+    private final ExecutorService executor = Executors.newFixedThreadPool(2);
+
+    private boolean isAudioGranted() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_MEDIA_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        }
+        return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_EXTERNAL_STORAGE)
+            == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean isVideoGranted() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_MEDIA_VIDEO)
+                == PackageManager.PERMISSION_GRANTED;
+        }
+        return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.READ_EXTERNAL_STORAGE)
+            == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private JSObject buildPermissionState() {
+        boolean audio = isAudioGranted();
+        boolean video = isVideoGranted();
+        JSObject ret = new JSObject();
+        ret.put("audio", audio ? "granted" : "prompt");
+        ret.put("video", video ? "granted" : "prompt");
+        ret.put("granted", audio || video);
+        ret.put("sdkInt", Build.VERSION.SDK_INT);
+        return ret;
+    }
+
+    @PluginMethod
+    public void checkAccess(PluginCall call) {
+        call.resolve(buildPermissionState());
+    }
+
+    @PluginMethod
+    public void requestAccess(PluginCall call) {
+        if (isAudioGranted() && isVideoGranted()) {
+            call.resolve(buildPermissionState());
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            requestPermissionForAliases(new String[] { "audio", "video" }, call, "onMediaPermissionResult");
+        } else {
+            requestPermissionForAlias("storage", call, "onMediaPermissionResult");
+        }
+    }
+
+    @PermissionCallback
+    private void onMediaPermissionResult(PluginCall call) {
+        JSObject ret = buildPermissionState();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            boolean audioDenied = getPermissionState("audio") == PermissionState.DENIED;
+            boolean videoDenied = getPermissionState("video") == PermissionState.DENIED;
+            if (!isAudioGranted() && audioDenied) ret.put("audio", "denied");
+            if (!isVideoGranted() && videoDenied) ret.put("video", "denied");
+        } else if (!isAudioGranted() && getPermissionState("storage") == PermissionState.DENIED) {
+            ret.put("audio", "denied");
+            ret.put("video", "denied");
+        }
+        call.resolve(ret);
+    }
+
+    private String encodeCapacitorFileUrl(String path) {
+        if (path == null || path.isEmpty()) return "";
+        String base = getBridge().getLocalUrl();
+        String[] parts = path.split("/");
+        StringBuilder sb = new StringBuilder(base).append("/_capacitor_file_");
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i];
+            if (part.isEmpty()) {
+                if (i == 0) continue;
+            }
+            sb.append('/').append(Uri.encode(part));
+        }
+        return sb.toString();
+    }
+
+    private String toContentBridgeUrl(Uri uri) {
+        if (uri == null) return "";
+        String raw = uri.toString();
+        if (raw.startsWith("content://")) {
+            return getBridge().getLocalUrl() + "/_capacitor_content_/" + raw.substring("content://".length());
+        }
+        return "";
+    }
+
+    private String getExtensionFromName(String name) {
+        if (name == null) return "";
+        int idx = name.lastIndexOf('.');
+        return idx >= 0 && idx < name.length() - 1
+            ? name.substring(idx + 1).toLowerCase(Locale.ROOT)
+            : "";
+    }
+
+    private String getFolderName(String dataPath, String relativePath) {
+        if (relativePath != null && !relativePath.trim().isEmpty()) {
+            String clean = relativePath.trim();
+            if (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+            int slash = clean.lastIndexOf('/');
+            return slash >= 0 ? clean.substring(slash + 1) : clean;
+        }
+        if (dataPath != null && !dataPath.isEmpty()) {
+            File parent = new File(dataPath).getParentFile();
+            if (parent != null && parent.getName() != null && !parent.getName().isEmpty()) {
+                return parent.getName();
+            }
+        }
+        return "Device Media";
+    }
+
+    @PluginMethod
+    public void scanMedia(PluginCall call) {
+        if (!isAudioGranted() && !isVideoGranted()) {
+            call.reject("Storage permission not granted", "PERMISSION_DENIED");
+            return;
+        }
+
+        executor.execute(() -> {
+            JSArray tracks = new JSArray();
+            JSArray videos = new JSArray();
+            ContentResolver resolver = getContext().getContentResolver();
+
+            // 1. Scan ALL Audio Files (MP3, OPUS, OGG, FLAC, WAV, AAC, M4A, AMR, WMA, etc.)
+            if (isAudioGranted()) {
+                String[] audioCols = new String[] {
+                    MediaStore.Audio.Media._ID,
+                    MediaStore.Audio.Media.TITLE,
+                    MediaStore.Audio.Media.ARTIST,
+                    MediaStore.Audio.Media.ALBUM,
+                    MediaStore.Audio.Media.DURATION,
+                    MediaStore.Audio.Media.SIZE,
+                    MediaStore.Audio.Media.DISPLAY_NAME,
+                    MediaStore.Audio.Media.MIME_TYPE,
+                    MediaStore.Audio.Media.DATE_ADDED,
+                    MediaStore.Audio.Media.ALBUM_ID,
+                    MediaStore.Audio.Media.DATA,
+                    MediaStore.Audio.Media.IS_NOTIFICATION,
+                    MediaStore.Audio.Media.IS_ALARM,
+                    MediaStore.Audio.Media.IS_RINGTONE
+                };
+
+                try (Cursor cursor = resolver.query(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    audioCols,
+                    null,
+                    null,
+                    MediaStore.Audio.Media.DATE_ADDED + " DESC"
+                )) {
+                    if (cursor != null) {
+                        int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
+                        int titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE);
+                        int artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST);
+                        int albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM);
+                        int durCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION);
+                        int sizeCol = cursor.getColumnIndex(MediaStore.Audio.Media.SIZE);
+                        int nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME);
+                        int mimeCol = cursor.getColumnIndex(MediaStore.Audio.Media.MIME_TYPE);
+                        int dateCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED);
+                        int albumIdCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID);
+                        int dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA);
+                        int notifCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_NOTIFICATION);
+                        int alarmCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_ALARM);
+                        int ringCol = cursor.getColumnIndex(MediaStore.Audio.Media.IS_RINGTONE);
+
+                        while (cursor.moveToNext()) {
+                            long size = sizeCol >= 0 ? cursor.getLong(sizeCol) : 0L;
+                            long durMs = durCol >= 0 ? cursor.getLong(durCol) : 0L;
+                            int isNotif = notifCol >= 0 ? cursor.getInt(notifCol) : 0;
+                            int isAlarm = alarmCol >= 0 ? cursor.getInt(alarmCol) : 0;
+                            int isRing = ringCol >= 0 ? cursor.getInt(ringCol) : 0;
+
+                            // Skip system notifications/alarms/ringtones & empty files
+                            if (size <= 0) continue;
+                            if ((isNotif == 1 || isAlarm == 1 || isRing == 1) && durMs < 15000) continue;
+
+                            long id = cursor.getLong(idCol);
+                            String fileName = nameCol >= 0 ? cursor.getString(nameCol) : ("track_" + id);
+                            if (fileName == null || fileName.isEmpty()) fileName = "track_" + id;
+                            String ext = getExtensionFromName(fileName);
+                            String dataPath = dataCol >= 0 ? cursor.getString(dataCol) : null;
+                            String title = titleCol >= 0 ? cursor.getString(titleCol) : null;
+                            String artist = artistCol >= 0 ? cursor.getString(artistCol) : null;
+                            String album = albumCol >= 0 ? cursor.getString(albumCol) : null;
+                            String mime = mimeCol >= 0 ? cursor.getString(mimeCol) : "audio/*";
+                            long dateAddedSec = dateCol >= 0 ? cursor.getLong(dateCol) : 0L;
+                            long albumId = albumIdCol >= 0 ? cursor.getLong(albumIdCol) : 0L;
+
+                            if (title == null || title.trim().isEmpty()) {
+                                int dot = fileName.lastIndexOf('.');
+                                title = dot > 0 ? fileName.substring(0, dot) : fileName;
+                            }
+                            if (artist == null || artist.trim().isEmpty() || "<unknown>".equalsIgnoreCase(artist.trim())) {
+                                artist = "Unknown Artist";
+                            }
+                            if (album == null || album.trim().isEmpty() || "<unknown>".equalsIgnoreCase(album.trim())) {
+                                album = "Single / Unknown Album";
+                            }
+
+                            Uri contentUri = ContentUris.withAppendedId(
+                                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
+                            );
+                            String playableUrl = "";
+                            if (dataPath != null && !dataPath.isEmpty()) {
+                                File f = new File(dataPath);
+                                if (f.exists() && f.canRead()) {
+                                    playableUrl = encodeCapacitorFileUrl(dataPath);
+                                }
+                            }
+                            if (playableUrl.isEmpty()) {
+                                playableUrl = toContentBridgeUrl(contentUri);
+                            }
+
+                            JSObject item = new JSObject();
+                            item.put("id", String.valueOf(id));
+                            item.put("title", title.trim());
+                            item.put("artist", artist.trim());
+                            item.put("album", album.trim());
+                            item.put("duration", durMs / 1000.0);
+                            item.put("fileSize", size);
+                            item.put("fileName", fileName);
+                            item.put("folderPath", getFolderName(dataPath, null));
+                            item.put("extension", ext.isEmpty() ? "audio" : ext);
+                            item.put("mimeType", mime != null ? mime : "audio/*");
+                            item.put("dateAdded", dateAddedSec > 0 ? dateAddedSec * 1000L : System.currentTimeMillis());
+                            item.put("albumId", albumId > 0 ? String.valueOf(albumId) : "");
+                            item.put("contentUri", contentUri.toString());
+                            item.put("url", playableUrl);
+                            tracks.put(item);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+
+            // 2. Scan ALL Video Files (MP4, MKV, WebM, MOV, AVI, 3GP, M4V, OGV, etc.)
+            if (isVideoGranted()) {
+                String[] videoCols = new String[] {
+                    MediaStore.Video.Media._ID,
+                    MediaStore.Video.Media.TITLE,
+                    MediaStore.Video.Media.DURATION,
+                    MediaStore.Video.Media.SIZE,
+                    MediaStore.Video.Media.DISPLAY_NAME,
+                    MediaStore.Video.Media.MIME_TYPE,
+                    MediaStore.Video.Media.DATE_ADDED,
+                    MediaStore.Video.Media.WIDTH,
+                    MediaStore.Video.Media.HEIGHT,
+                    MediaStore.Video.Media.DATA
+                };
+
+                try (Cursor cursor = resolver.query(
+                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    videoCols,
+                    null,
+                    null,
+                    MediaStore.Video.Media.DATE_ADDED + " DESC"
+                )) {
+                    if (cursor != null) {
+                        int idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID);
+                        int titleCol = cursor.getColumnIndex(MediaStore.Video.Media.TITLE);
+                        int durCol = cursor.getColumnIndex(MediaStore.Video.Media.DURATION);
+                        int sizeCol = cursor.getColumnIndex(MediaStore.Video.Media.SIZE);
+                        int nameCol = cursor.getColumnIndex(MediaStore.Video.Media.DISPLAY_NAME);
+                        int mimeCol = cursor.getColumnIndex(MediaStore.Video.Media.MIME_TYPE);
+                        int dateCol = cursor.getColumnIndex(MediaStore.Video.Media.DATE_ADDED);
+                        int wCol = cursor.getColumnIndex(MediaStore.Video.Media.WIDTH);
+                        int hCol = cursor.getColumnIndex(MediaStore.Video.Media.HEIGHT);
+                        int dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA);
+
+                        while (cursor.moveToNext()) {
+                            long size = sizeCol >= 0 ? cursor.getLong(sizeCol) : 0L;
+                            if (size <= 0) continue;
+
+                            long id = cursor.getLong(idCol);
+                            String fileName = nameCol >= 0 ? cursor.getString(nameCol) : ("video_" + id);
+                            if (fileName == null || fileName.isEmpty()) fileName = "video_" + id;
+                            String ext = getExtensionFromName(fileName);
+                            String dataPath = dataCol >= 0 ? cursor.getString(dataCol) : null;
+                            String title = titleCol >= 0 ? cursor.getString(titleCol) : null;
+                            long durMs = durCol >= 0 ? cursor.getLong(durCol) : 0L;
+                            String mime = mimeCol >= 0 ? cursor.getString(mimeCol) : "video/*";
+                            long dateAddedSec = dateCol >= 0 ? cursor.getLong(dateCol) : 0L;
+                            int w = wCol >= 0 ? cursor.getInt(wCol) : 0;
+                            int h = hCol >= 0 ? cursor.getInt(hCol) : 0;
+
+                            if (title == null || title.trim().isEmpty()) {
+                                int dot = fileName.lastIndexOf('.');
+                                title = dot > 0 ? fileName.substring(0, dot) : fileName;
+                            }
+
+                            Uri contentUri = ContentUris.withAppendedId(
+                                MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id
+                            );
+                            String playableUrl = "";
+                            if (dataPath != null && !dataPath.isEmpty()) {
+                                File f = new File(dataPath);
+                                if (f.exists() && f.canRead()) {
+                                    playableUrl = encodeCapacitorFileUrl(dataPath);
+                                }
+                            }
+                            if (playableUrl.isEmpty()) {
+                                playableUrl = toContentBridgeUrl(contentUri);
+                            }
+
+                            JSObject item = new JSObject();
+                            item.put("id", String.valueOf(id));
+                            item.put("title", title.trim());
+                            item.put("fileName", fileName);
+                            item.put("folderPath", getFolderName(dataPath, null));
+                            item.put("extension", ext.isEmpty() ? "video" : ext);
+                            item.put("mimeType", mime != null ? mime : "video/*");
+                            item.put("fileSize", size);
+                            item.put("duration", durMs / 1000.0);
+                            item.put("width", w);
+                            item.put("height", h);
+                            item.put("dateAdded", dateAddedSec > 0 ? dateAddedSec * 1000L : System.currentTimeMillis());
+                            item.put("contentUri", contentUri.toString());
+                            item.put("url", playableUrl);
+                            videos.put(item);
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+
+            JSObject result = new JSObject();
+            result.put("tracks", tracks);
+            result.put("videos", videos);
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void getThumbnail(PluginCall call) {
+        String id = call.getString("id", "");
+        String type = call.getString("type", "audio");
+        String albumId = call.getString("albumId", "");
+        String contentUriStr = call.getString("contentUri", "");
+
+        if (id == null || id.isEmpty()) {
+            call.resolve(new JSObject().put("dataUrl", ""));
+            return;
+        }
+
+        executor.execute(() -> {
+            Bitmap bmp = null;
+            ContentResolver resolver = getContext().getContentResolver();
+            try {
+                Uri uri = !contentUriStr.isEmpty()
+                    ? Uri.parse(contentUriStr)
+                    : ContentUris.withAppendedId(
+                        "video".equals(type)
+                            ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                            : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                        Long.parseLong(id)
+                    );
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    try {
+                        bmp = resolver.loadThumbnail(uri, new Size(256, 256), null);
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                if (bmp == null && "audio".equals(type) && albumId != null && !albumId.isEmpty()) {
+                    try {
+                        Uri artUri = ContentUris.withAppendedId(
+                            Uri.parse("content://media/external/audio/albumart"),
+                            Long.parseLong(albumId)
+                        );
+                        try (InputStream is = resolver.openInputStream(artUri)) {
+                            if (is != null) {
+                                bmp = BitmapFactory.decodeStream(is);
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                if (bmp == null && "audio".equals(type)) {
+                    MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+                    try {
+                        mmr.setDataSource(getContext(), uri);
+                        byte[] pic = mmr.getEmbeddedPicture();
+                        if (pic != null && pic.length > 0) {
+                            bmp = BitmapFactory.decodeByteArray(pic, 0, pic.length);
+                        }
+                    } catch (Exception ignored) {
+                    } finally {
+                        try { mmr.release(); } catch (Exception ignored) {}
+                    }
+                }
+
+                if (bmp != null) {
+                    int w = bmp.getWidth();
+                    int h = bmp.getHeight();
+                    int maxDim = 256;
+                    if (w > maxDim || h > maxDim) {
+                        float scale = (float) maxDim / Math.max(w, h);
+                        bmp = Bitmap.createScaledBitmap(
+                            bmp,
+                            Math.max(1, Math.round(w * scale)),
+                            Math.max(1, Math.round(h * scale)),
+                            true
+                        );
+                    }
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 76, baos);
+                    String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                    call.resolve(new JSObject().put("dataUrl", "data:image/jpeg;base64," + b64));
+                    return;
+                }
+            } catch (Exception ignored) {
+            }
+            call.resolve(new JSObject().put("dataUrl", ""));
+        });
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            Uri uri = Uri.fromParts("package", getContext().getPackageName(), null);
+            intent.setData(uri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not open app settings");
+        }
+    }
+
+    @PluginMethod
+    public void minimizeApp(PluginCall call) {
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> getActivity().moveTaskToBack(true));
+        }
+        call.resolve();
+    }
+}

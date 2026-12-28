@@ -77,10 +77,22 @@ export const VideoPlayerModal: React.FC = () => {
       return;
     }
 
+    // Native Android direct streaming (zero RAM bloat, instant seek!)
+    if (activeVideo.nativeUrl) {
+      setSrcUrl(activeVideo.nativeUrl);
+      setSpeed(settings.video.defaultSpeed || 1);
+      setBrightness(1);
+      setLocked(false);
+      setControlsVisible(true);
+      return () => {
+        if (hideControlsTimer.current) window.clearTimeout(hideControlsTimer.current);
+      };
+    }
+
     let createdUrl: string | null = null;
     resolveMediaFile(activeVideo.id).then((blob) => {
       if (!blob) {
-        notify(`"${activeVideo.title}" needs to be re-imported to play.`, 'error');
+        notify(`"${activeVideo.title}" is no longer accessible on this device.`, 'error');
         closeVideo();
         return;
       }

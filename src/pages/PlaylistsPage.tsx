@@ -14,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { registerBackHandler } from '../services/nativeMedia';
 import type { Playlist } from '../types/media';
 import { TrackRow } from '../components/TrackRow';
 
@@ -39,13 +40,6 @@ export const PlaylistsPage: React.FC = () => {
   } = useApp();
 
   const [selectedId, setSelectedId] = useState<string | null>(playlistSelectHint);
-
-  useEffect(() => {
-    if (playlistSelectHint) {
-      setSelectedId(playlistSelectHint);
-      setPlaylistSelectHint(null);
-    }
-  }, [playlistSelectHint, setPlaylistSelectHint]);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');
@@ -53,6 +47,33 @@ export const PlaylistsPage: React.FC = () => {
   const [renameText, setRenameText] = useState('');
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (playlistSelectHint) {
+      setSelectedId(playlistSelectHint);
+      setPlaylistSelectHint(null);
+    }
+  }, [playlistSelectHint, setPlaylistSelectHint]);
+
+  // Android Back Button: rename/create -> playlist detail -> playlists list
+  useEffect(() => {
+    if (!selectedId && !creating && !editingName) return;
+    return registerBackHandler(() => {
+      if (editingName) {
+        setEditingName(false);
+        return true;
+      }
+      if (creating) {
+        setCreating(false);
+        return true;
+      }
+      if (selectedId) {
+        setSelectedId(null);
+        return true;
+      }
+      return false;
+    });
+  }, [selectedId, creating, editingName]);
 
   const selected = allPlaylists.find((p) => p.id === selectedId) || null;
   const smartLists = allPlaylists.filter((p) => p.isSmart);

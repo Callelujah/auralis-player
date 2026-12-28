@@ -1,17 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   Clock,
   Disc3,
   Download,
   Film,
-  FolderPlus,
-  FolderSync,
   Heart,
   ListChecks,
+  Loader2,
   Mic,
   Music2,
   Play,
+  RefreshCw,
   Search,
   Settings,
   Sliders,
@@ -20,6 +20,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { registerBackHandler } from '../services/nativeMedia';
 import { Artwork } from '../components/Artwork';
 import { TrackRow } from '../components/TrackRow';
 import { formatBytes, formatDuration } from '../services/formatSupport';
@@ -36,17 +37,19 @@ export const HomePage: React.FC = () => {
     setActiveTab,
     setMusicSubTabHint,
     setPlaylistSelectHint,
-    openImportModal,
     setSearchModalOpen,
     setEqModalOpen,
     toggleShuffle,
     isInstalled,
+    isNativeApp,
+    nativePermission,
+    scanningDevice,
+    requestAndScanDeviceMedia,
+    rescanDeviceMedia,
+    hydrateVideoThumbnail,
     installPrompt,
     triggerInstall,
     isOnline,
-    linkedFolders,
-    foldersNeedingPermission,
-    rescanLinkedFolders,
     notify,
     tr,
   } = useApp();
@@ -56,6 +59,26 @@ export const HomePage: React.FC = () => {
   const [sortAsc, setSortAsc] = useState(false);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+
+  // Android Back Button: close open menus -> return to Songs tab -> then let app minimize
+  useEffect(() => {
+    if (!quickMenuOpen && !sortMenuOpen && homeTab === 'songs') return;
+    return registerBackHandler(() => {
+      if (quickMenuOpen) {
+        setQuickMenuOpen(false);
+        return true;
+      }
+      if (sortMenuOpen) {
+        setSortMenuOpen(false);
+        return true;
+      }
+      if (homeTab !== 'songs') {
+        setHomeTab('songs');
+        return true;
+      }
+      return false;
+    });
+  }, [quickMenuOpen, sortMenuOpen, homeTab]);
 
   const sortedTracks = useMemo(() => {
     const list = [...tracks];
@@ -130,7 +153,11 @@ export const HomePage: React.FC = () => {
 
   const handleShuffleAll = () => {
     if (sortedTracks.length === 0) {
-      openImportModal('audio');
+      if (isNativeApp) {
+        requestAndScanDeviceMedia();
+      } else {
+        triggerInstall();
+      }
       return;
     }
     toggleShuffle();
@@ -228,7 +255,7 @@ export const HomePage: React.FC = () => {
             className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           >
             <SlidersHorizontal className="w-[20px] h-[20px]" strokeWidth={2} />
-            {!isInstalled && installPrompt && (
+            {!isInstalled && !isNativeApp && installPrompt && (
               <span
                 className="w-2 h-2 rounded-full absolute top-2 end-2"
                 style={{ background: 'var(--accent)' }}
@@ -240,24 +267,17 @@ export const HomePage: React.FC = () => {
             <>
               <div className="fixed inset-0 z-40" onClick={() => setQuickMenuOpen(false)} />
               <div className="absolute start-0 top-11 z-50 w-56 glass rounded-2xl shadow-[var(--shadow-float)] py-1.5 animate-fade-in">
-                <button
-                  onClick={() => {
-                    setQuickMenuOpen(false);
-                    openImportModal('auto');
-                  }}
-                  className="w-full px-3.5 py-2.5 text-start text-xs font-medium flex items-center gap-2.5 text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer"
-                >
-                  <FolderPlus className="w-4 h-4 text-accent" /> {tr('importMedia')}
-                </button>
-                {linkedFolders.length > 0 && (
+                {isNativeApp && (
                   <button
                     onClick={() => {
                       setQuickMenuOpen(false);
-                      rescanLinkedFolders(true);
+                      if (nativePermission?.granted) rescanDeviceMedia(false);
+                      else requestAndScanDeviceMedia();
                     }}
                     className="w-full px-3.5 py-2.5 text-start text-xs font-medium flex items-center gap-2.5 text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer"
                   >
-                    <FolderSync className="w-4 h-4 text-amber-500" /> {tr('rescanFolders')}
+                    <RefreshCw className={`w-4 h-4 text-accent ${scanningDevice ? 'animate-spin' : ''}`} />
+                    {nativePermission?.granted ? 'Scan Device Media' : tr('grantAccess')}
                   </button>
                 )}
                 <button
@@ -269,7 +289,7 @@ export const HomePage: React.FC = () => {
                 >
                   <Sliders className="w-4 h-4 text-emerald-500" /> {tr('equalizer')}
                 </button>
-                {!isInstalled && (
+                {!isInstalled && !isNativeApp && (
                   <button
                     onClick={() => {
                       setQuickMenuOpen(false);
@@ -319,8 +339,8 @@ export const HomePage: React.FC = () => {
           </button>
         </div>
 
-        {/* Subtle permanent Install App button (uncluttered) */}
-        {!isInstalled && (
+        {/* Subtle permanent Install App button (web only — hidden inside native APK) */}
+        {!isInstalled && !isNativeApp && (
           <button
             onClick={triggerInstall}
             aria-label={tr('downloadApp')}
@@ -330,21 +350,17 @@ export const HomePage: React.FC = () => {
             <Download className="w-[18px] h-[18px]" strokeWidth={2} />
           </button>
         )}
+        {isNativeApp && (
+          <button
+            onClick={() => (nativePermission?.granted ? rescanDeviceMedia(false) : requestAndScanDeviceMedia())}
+            aria-label="Scan device media"
+            title="Scan device media"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-accent hover:bg-accent-soft transition-colors shrink-0 cursor-pointer"
+          >
+            <RefreshCw className={`w-[17px] h-[17px] ${scanningDevice ? 'animate-spin text-accent' : ''}`} />
+          </button>
+        )}
       </header>
-
-      {/* Reconnect Linked Folder Strip (only when browser needs re-permission) */}
-      {foldersNeedingPermission.length > 0 && (
-        <button
-          onClick={() => rescanLinkedFolders(true)}
-          className="w-full px-3.5 py-2.5 rounded-2xl bg-accent-soft border border-[rgba(var(--accent-rgb),0.25)] flex items-center justify-between gap-2 text-start cursor-pointer"
-        >
-          <span className="flex items-center gap-2 text-xs font-medium text-[var(--text)] truncate">
-            <FolderSync className="w-4 h-4 text-accent shrink-0" />
-            Tap to sync linked folder(s)
-          </span>
-          <span className="text-[11px] font-bold text-accent shrink-0">Sync</span>
-        </button>
-      )}
 
       {/* 2. 3 Gradient Shortcut Cards Row */}
       <section className="grid grid-cols-3 gap-2.5">
@@ -488,23 +504,45 @@ export const HomePage: React.FC = () => {
             <div className="mt-3 px-4 py-3.5 rounded-2xl surface-card flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
-                  <Music2 className="w-5 h-5" />
+                  {scanningDevice ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <Music2 className="w-5 h-5" />
+                  )}
                 </div>
                 <div className="min-w-0">
                   <p className="text-[13px] font-semibold text-[var(--text)] truncate">
-                    No music yet
+                    {scanningDevice
+                      ? 'Scanning device media…'
+                      : isNativeApp
+                        ? nativePermission?.granted
+                          ? 'No audio files found'
+                          : 'Media permission needed'
+                        : 'Use Aura Android App'}
                   </p>
                   <p className="text-[11px] text-[var(--text-muted)] truncate">
-                    Import OPUS, MP3, FLAC, WAV & more
+                    {isNativeApp
+                      ? 'Auto-scans OPUS, MP3, FLAC, WAV & more'
+                      : 'Auto file scanning runs inside the APK'}
                   </p>
                 </div>
               </div>
               <button
-                onClick={() => openImportModal('audio')}
+                onClick={() =>
+                  isNativeApp
+                    ? nativePermission?.granted
+                      ? rescanDeviceMedia(false)
+                      : requestAndScanDeviceMedia()
+                    : triggerInstall()
+                }
                 className="h-8 px-3.5 rounded-full text-white text-[11.5px] font-semibold shrink-0 active:scale-95 transition-transform cursor-pointer"
                 style={{ background: 'var(--accent)' }}
               >
-                {tr('importMedia')}
+                {isNativeApp
+                  ? nativePermission?.granted
+                    ? 'Scan'
+                    : 'Allow'
+                  : tr('installApp')}
               </button>
             </div>
           ) : (
@@ -535,7 +573,11 @@ export const HomePage: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <p className="text-[13px] font-semibold text-[var(--text)] truncate">
-                    No videos yet
+                    {isNativeApp
+                      ? nativePermission?.granted
+                        ? 'No videos found'
+                        : 'Video permission needed'
+                      : 'Use Aura Android App'}
                   </p>
                   <p className="text-[11px] text-[var(--text-muted)] truncate">
                     MP4, WebM, MKV, MOV & subtitles
@@ -543,16 +585,26 @@ export const HomePage: React.FC = () => {
                 </div>
               </div>
               <button
-                onClick={() => openImportModal('video')}
+                onClick={() =>
+                  isNativeApp
+                    ? nativePermission?.granted
+                      ? rescanDeviceMedia(false)
+                      : requestAndScanDeviceMedia()
+                    : triggerInstall()
+                }
                 className="h-8 px-3.5 rounded-full text-white text-[11.5px] font-semibold shrink-0 cursor-pointer"
                 style={{ background: 'var(--accent)' }}
               >
-                {tr('importMedia')}
+                {isNativeApp ? (nativePermission?.granted ? 'Scan' : 'Allow') : tr('installApp')}
               </button>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
-              {visibleVideos.map((v) => (
+              {visibleVideos.map((v) => {
+                if (v.nativeMediaId && !v.thumbnail) {
+                  hydrateVideoThumbnail(v);
+                }
+                return (
                 <button
                   key={v.id}
                   onClick={() => openVideo(v)}
@@ -582,7 +634,8 @@ export const HomePage: React.FC = () => {
                     </p>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>

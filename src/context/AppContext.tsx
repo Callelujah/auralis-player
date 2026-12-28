@@ -59,6 +59,15 @@ import {
   subscribeDeferredPrompt,
   type BeforeInstallPromptEvent,
 } from '../services/pwaInstall';
+import {
+  checkNativeAccess,
+  fetchNativeThumbnail,
+  isNativeAndroid,
+  registerBackHandler,
+  requestNativeAccess,
+  scanNativeDeviceMedia,
+  type NativePermissionResult,
+} from '../services/nativeMedia';
 import { t } from '../i18n/translations';
 
 export type { BeforeInstallPromptEvent };
@@ -92,6 +101,13 @@ interface AppContextValue {
   setPlaylistSelectHint: (id: string | null) => void;
   linkedFolders: SavedDirectoryRecord[];
   foldersNeedingPermission: string[];
+  isNativeApp: boolean;
+  nativePermission: NativePermissionResult | null;
+  scanningDevice: boolean;
+  requestAndScanDeviceMedia: () => Promise<boolean>;
+  rescanDeviceMedia: (silent?: boolean) => Promise<void>;
+  hydrateTrackArtwork: (track: MediaTrack) => Promise<void>;
+  hydrateVideoThumbnail: (video: VideoItem) => Promise<void>;
   welcomeOpen: boolean;
   dismissWelcome: () => void;
   openWelcome: () => void;
@@ -227,6 +243,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [playlistSelectHint, setPlaylistSelectHint] = useState<string | null>(null);
   const [linkedFolders, setLinkedFolders] = useState<SavedDirectoryRecord[]>([]);
   const [foldersNeedingPermission, setFoldersNeedingPermission] = useState<string[]>([]);
+  const [isNativeApp] = useState<boolean>(() => isNativeAndroid());
+  const [nativePermission, setNativePermission] = useState<NativePermissionResult | null>(null);
+  const [scanningDevice, setScanningDevice] = useState<boolean>(false);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [installGuideOpen, setInstallGuideOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -441,7 +460,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSearchHistory(loadedHistory);
     setLinkedFolders(savedDirs);
 
-    if (!hasSeenWelcome && loadedTracks.length === 0 && loadedVideos.length === 0) {
+    if (isNativeAndroid()) {
+      const perm = await checkNativeAccess();
+      setNativePermission(perm);
+      if (perm.granted) {
+        setScanningDevice(true);
+        try {
+          const scanned = await scanNativeDeviceMedia(loadedTracks, loadedVideos);
+          setTracks(scanned.tracks);
+          setVideos(scanned.videos);
+          setWelcomeOpen(false);
+        } catch {
+          // ignore scan error
+        } finally {
+          setScanningDevice(false);
+        }
+      } else {
+        setWelcomeOpen(true);
+      }
+    } else if (!hasSeenWelcome && loadedTracks.length === 0 && loadedVideos.length === 0) {
       setWelcomeOpen(true);
     }
 
@@ -495,8 +532,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setCurrentTrackId(track.id);
           setCurrentTime(savedPlayback.currentTime || 0);
           setDuration(track.duration || 0);
-          // Preload silently if cached offline
-          if (track.hasOfflineCopy) {
+          // Preload silently if native or cached offline
+          if (track.nativeUrl) {
+            audioEngine.loadAndPlayUrl(track, track.nativeUrl, savedPlayback.currentTime || 0, false).catch(() => {});
+          } else if (track.hasOfflineCopy) {
             resolveMediaFile(track.id).then((blob) => {
               if (blob) {
                 audioEngine.loadAndPlay(track, blob, savedPlayback.currentTime || 0, false).catch(() => {});
@@ -555,14 +594,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (track: MediaTrack, newQueue?: MediaTrack[], openFullPlayer = false) => {
       // Pause active video if playing
       setActiveVideo(null);
-      const file = await resolveMediaFile(track.id);
-      if (!file) {
-        notify(
-          `"${track.title}" needs to be re-imported (browser didn't grant persistent access or offline caching was off).`,
-          'error'
-        );
-        return;
-      }
 
       if (newQueue) {
         setQueueIds(newQueue.map((item) => item.id));
@@ -575,7 +606,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setDuration(track.duration || 0);
       if (openFullPlayer) setPlayerOpen(true);
 
-      const ok = await audioEngine.loadAndPlay(track, file, 0, true);
+      let ok = false;
+      if (track.nativeUrl) {
+        ok = await audioEngine.loadAndPlayUrl(track, track.nativeUrl, 0, true);
+      } else {
+        const file = await resolveMediaFile(track.id);
+        if (!file) {
+          notify(
+            `"${track.title}" is no longer accessible on this device.`,
+            'error'
+          );
+          return;
+        }
+        ok = await audioEngine.loadAndPlay(track, file, 0, true);
+      }
+
       if (ok) {
         const updated: MediaTrack = {
           ...track,
@@ -659,12 +704,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (audioEngine.getDuration() === 0) {
         const track = st.tracks.find((tr) => tr.id === st.currentTrackId);
         if (track) {
+          if (track.nativeUrl) {
+            await audioEngine.loadAndPlayUrl(track, track.nativeUrl, st.currentTime, true);
+            return;
+          }
           const file = await resolveMediaFile(track.id);
           if (file) {
             await audioEngine.loadAndPlay(track, file, st.currentTime, true);
             return;
           }
-          notify(`"${track.title}" needs to be re-imported to play.`, 'error');
+          notify(`"${track.title}" is no longer accessible on this device.`, 'error');
           return;
         }
       }
@@ -1108,6 +1157,240 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [notify]);
 
+  const rescanDeviceMedia = useCallback(
+    async (silent = false) => {
+      if (!isNativeAndroid()) {
+        if (!silent) {
+          notify('Automatic device scanning works inside the Aura Android App (APK).', 'info');
+        }
+        return;
+      }
+      const perm = await checkNativeAccess();
+      setNativePermission(perm);
+      if (!perm.granted) {
+        if (!silent) {
+          setWelcomeOpen(true);
+        }
+        return;
+      }
+      setScanningDevice(true);
+      try {
+        const scanned = await scanNativeDeviceMedia(stateRef.current.tracks, videos);
+        setTracks(scanned.tracks);
+        setVideos(scanned.videos);
+        if (!silent) {
+          notify(
+            `Found ${scanned.tracks.length} audio & ${scanned.videos.length} video file(s).`,
+            'success'
+          );
+        }
+      } catch {
+        if (!silent) notify('Could not scan device media.', 'error');
+      } finally {
+        setScanningDevice(false);
+      }
+    },
+    [videos, notify]
+  );
+
+  const requestAndScanDeviceMedia = useCallback(async (): Promise<boolean> => {
+    if (!isNativeAndroid()) {
+      setInstallGuideOpen(true);
+      return false;
+    }
+    const perm = await requestNativeAccess();
+    setNativePermission(perm);
+    if (!perm.granted) {
+      notify(
+        perm.audio === 'denied' || perm.video === 'denied'
+          ? 'Storage permission denied. Open App Settings to enable Audio & Video access.'
+          : 'Please allow media access so Aura can load your songs and videos automatically.',
+        'error'
+      );
+      return false;
+    }
+    setScanningDevice(true);
+    try {
+      const scanned = await scanNativeDeviceMedia(stateRef.current.tracks, videos);
+      setTracks(scanned.tracks);
+      setVideos(scanned.videos);
+      setWelcomeOpen(false);
+      saveMetaFlag('hasSeenWelcome', true).catch(() => {});
+      notify(
+        `Loaded ${scanned.tracks.length} audio & ${scanned.videos.length} video file(s).`,
+        'success'
+      );
+      return true;
+    } catch {
+      notify('Media scan failed. Please try again.', 'error');
+      return false;
+    } finally {
+      setScanningDevice(false);
+    }
+  }, [videos, notify]);
+
+  const hydrateTrackArtwork = useCallback(async (track: MediaTrack) => {
+    if (!track.nativeMediaId || track.artwork) return;
+    const url = await fetchNativeThumbnail(
+      track.nativeMediaId,
+      'audio',
+      track.albumId,
+      track.nativeContentUri
+    );
+    if (url) {
+      setTracks((prev) =>
+        prev.map((t) => (t.id === track.id && !t.artwork ? { ...t, artwork: url } : t))
+      );
+    }
+  }, []);
+
+  const hydrateVideoThumbnail = useCallback(async (video: VideoItem) => {
+    if (!video.nativeMediaId || video.thumbnail) return;
+    const url = await fetchNativeThumbnail(
+      video.nativeMediaId,
+      'video',
+      undefined,
+      video.nativeContentUri
+    );
+    if (url) {
+      setVideos((prev) =>
+        prev.map((v) => (v.id === video.id && !v.thumbnail ? { ...v, thumbnail: url } : v))
+      );
+    }
+  }, []);
+
+  // Automatically refresh device media when returning to the app on Android APK
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        rescanDeviceMedia(true).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [rescanDeviceMedia]);
+
+  // Global Back-Button base stack (handles modals, players, tabs BEFORE exiting app!)
+  const uiRef = useRef({
+    activeVideo,
+    playerOpen,
+    searchModalOpen,
+    eqModalOpen,
+    editingTrack,
+    addToPlaylistTrack,
+    installGuideOpen,
+    welcomeOpen,
+    activeTab,
+  });
+  useEffect(() => {
+    uiRef.current = {
+      activeVideo,
+      playerOpen,
+      searchModalOpen,
+      eqModalOpen,
+      editingTrack,
+      addToPlaylistTrack,
+      installGuideOpen,
+      welcomeOpen,
+      activeTab,
+    };
+  }, [activeVideo, playerOpen, searchModalOpen, eqModalOpen, editingTrack, addToPlaylistTrack, installGuideOpen, welcomeOpen, activeTab]);
+
+  useEffect(() => {
+    // Low-priority fallback handler (registered first, checked last after page-specific sub-handlers)
+    const unregisterTab = registerBackHandler(() => {
+      if (uiRef.current.activeTab !== 'home') {
+        setActiveTab('home');
+        return true;
+      }
+      return false;
+    });
+    return unregisterTab;
+  }, []);
+
+  // Highest-priority overlay back handler whenever any modal or fullscreen player is open
+  useEffect(() => {
+    const anyOpen =
+      Boolean(activeVideo) ||
+      playerOpen ||
+      searchModalOpen ||
+      eqModalOpen ||
+      Boolean(editingTrack) ||
+      Boolean(addToPlaylistTrack) ||
+      installGuideOpen ||
+      welcomeOpen;
+    if (!anyOpen) return;
+
+    return registerBackHandler(() => {
+      const u = uiRef.current;
+      if (u.activeVideo) {
+        setActiveVideo(null);
+        return true;
+      }
+      if (u.editingTrack) {
+        setEditingTrack(null);
+        return true;
+      }
+      if (u.addToPlaylistTrack) {
+        setAddToPlaylistTrack(null);
+        return true;
+      }
+      if (u.eqModalOpen) {
+        setEqModalOpen(false);
+        return true;
+      }
+      if (u.searchModalOpen) {
+        setSearchModalOpen(false);
+        return true;
+      }
+      if (u.installGuideOpen) {
+        setInstallGuideOpen(false);
+        return true;
+      }
+      if (u.playerOpen) {
+        setPlayerOpen(false);
+        return true;
+      }
+      if (u.welcomeOpen) {
+        dismissWelcome();
+        return true;
+      }
+      return false;
+    });
+  }, [activeVideo, playerOpen, searchModalOpen, eqModalOpen, editingTrack, addToPlaylistTrack, installGuideOpen, welcomeOpen, dismissWelcome]);
+
+  // Also wire PWA browser History back button cleanly
+  useEffect(() => {
+    if (isNativeAndroid()) return;
+    if (typeof window === 'undefined') return;
+    window.history.replaceState({ auraRoot: true }, '');
+    const onPopState = () => {
+      const handled = window.__auraHandleBack?.() ?? false;
+      if (handled) {
+        window.history.pushState({ auraGuard: true }, '');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (isNativeAndroid()) return;
+    const isSubState =
+      activeTab !== 'home' ||
+      Boolean(activeVideo) ||
+      playerOpen ||
+      searchModalOpen ||
+      eqModalOpen ||
+      Boolean(editingTrack) ||
+      Boolean(addToPlaylistTrack) ||
+      installGuideOpen;
+    if (isSubState) {
+      window.history.pushState({ auraSub: true }, '');
+    }
+  }, [activeTab, activeVideo, playerOpen, searchModalOpen, eqModalOpen, editingTrack, addToPlaylistTrack, installGuideOpen]);
+
   const wipeAllData = useCallback(async () => {
     audioEngine.stopAndClear();
     await clearAllData();
@@ -1141,6 +1424,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPlaylistSelectHint,
     linkedFolders,
     foldersNeedingPermission,
+    isNativeApp,
+    nativePermission,
+    scanningDevice,
+    requestAndScanDeviceMedia,
+    rescanDeviceMedia,
+    hydrateTrackArtwork,
+    hydrateVideoThumbnail,
     welcomeOpen,
     dismissWelcome,
     openWelcome,
