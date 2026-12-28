@@ -39,8 +39,12 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses 2>/dev/null || yes | "$SDK/cmdline-tools/16.0/bin/sdkmanager" --licenses 2>/dev/null || true
 
       - name: Setup Python + Pillow for Android icons
         uses: actions/setup-python@v5
