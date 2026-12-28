@@ -150,7 +150,7 @@ export const EqualizerModal: React.FC = () => {
                       value={val}
                       onChange={(e) => setBand(idx, Number(e.target.value))}
                       aria-label={`${label} Hz`}
-                      className="auralis-slider w-28 -rotate-90 origin-center"
+                      className="aura-slider w-28 -rotate-90 origin-center"
                     />
                   </div>
                   <span className="text-[9.5px] font-semibold text-[var(--text-muted)]">{label}</span>
@@ -174,7 +174,7 @@ export const EqualizerModal: React.FC = () => {
               step={0.5}
               value={audio.bassBoost}
               onChange={(e) => updateAudio({ useWebAudioFX: true, bassBoost: Number(e.target.value) })}
-              className="auralis-slider w-full"
+              className="aura-slider w-full"
             />
           </div>
 
@@ -190,7 +190,7 @@ export const EqualizerModal: React.FC = () => {
               step={1}
               value={audio.virtualizer}
               onChange={(e) => updateAudio({ useWebAudioFX: true, virtualizer: Number(e.target.value) })}
-              className="auralis-slider w-full"
+              className="aura-slider w-full"
             />
           </div>
 
@@ -206,7 +206,7 @@ export const EqualizerModal: React.FC = () => {
               step={0.01}
               value={audio.volume}
               onChange={(e) => updateAudio({ volume: Number(e.target.value) })}
-              className="auralis-slider w-full"
+              className="aura-slider w-full"
             />
           </div>
 
@@ -224,7 +224,7 @@ export const EqualizerModal: React.FC = () => {
               step={0.05}
               value={audio.balance}
               onChange={(e) => updateAudio({ useWebAudioFX: true, balance: Number(e.target.value) })}
-              className="auralis-slider w-full"
+              className="aura-slider w-full"
             />
           </div>
         </div>

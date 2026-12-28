@@ -499,7 +499,7 @@ export const FullPlayer: React.FC = () => {
               value={Math.min(currentTime, duration || currentTrack.duration || 1)}
               onChange={(e) => seekTo(Number(e.target.value))}
               aria-label="Seek"
-              className="auralis-slider w-full"
+              className="aura-slider w-full"
               style={{
                 background: `linear-gradient(to right, var(--accent) ${progressPct}%, rgba(160,160,180,0.28) ${progressPct}%)`,
               }}

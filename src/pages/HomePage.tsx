@@ -116,7 +116,7 @@ export const HomePage: React.FC = () => {
         style={{ paddingTop: 'max(14px, var(--safe-top))' }}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <img src="/icons/icon.svg" alt="Auralis" className="w-7 h-7 rounded-lg shrink-0" />
+          <img src="/icons/icon.svg" alt="Aura" className="w-7 h-7 rounded-lg shrink-0" />
           <h1 className="text-[22px] font-bold tracking-tight text-[var(--text)] leading-none">
             {tr('listenNow')}
           </h1>

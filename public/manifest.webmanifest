@@ -1,14 +1,14 @@
 {
-  "name": "Auralis — Music & Video Player",
-  "short_name": "Auralis",
-  "description": "Premium Music & Video Player PWA with dynamic themes, 10-band equalizer, OPUS support, playlists, and local offline media.",
+  "name": "Aura — Music & Video Player",
+  "short_name": "Aura",
+  "description": "Premium Android-style Music & Video Player PWA developed by Mohannad Gamal. Features 6 modern themes, 10-band equalizer, OPUS support, playlists, and offline library.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
-  "background_color": "#0A0A0D",
-  "theme_color": "#0A0A0D",
+  "background_color": "#090B12",
+  "theme_color": "#090B12",
   "categories": ["music", "entertainment", "multimedia"],
   "icons": [
     {

@@ -456,7 +456,7 @@ export const VideoPlayerModal: React.FC = () => {
                   setCurrentTime(val);
                   resetHideTimer();
                 }}
-                className="auralis-slider flex-1"
+                className="aura-slider flex-1"
                 style={{
                   background: `linear-gradient(to right, var(--accent) ${(currentTime / Math.max(1, duration)) * 100}%, rgba(255,255,255,0.28) ${(currentTime / Math.max(1, duration)) * 100}%)`,
                 }}

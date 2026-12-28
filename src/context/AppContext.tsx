@@ -4,16 +4,19 @@ import type {
   AppearanceSettings,
   AudioSettings,
   ImportSummary,
+  LyricsSettings,
   MediaTrack,
   NavTab,
+  OnlineSettings,
   PlaybackEngineType,
   Playlist,
   RepeatMode,
   SmartPlaylistRule,
+  ThemePresetId,
   VideoItem,
   VideoSettings,
 } from '../types/media';
-import { DEFAULT_SETTINGS, SMART_PLAYLISTS } from '../services/defaults';
+import { DEFAULT_SETTINGS, SMART_PLAYLISTS, THEME_PRESETS } from '../services/defaults';
 import {
   clearAllData,
   deleteDirectoryRecord,
@@ -171,8 +174,11 @@ interface AppContextValue {
 
   // Settings actions
   updateAppearance: (patch: Partial<AppearanceSettings>) => void;
+  applyThemePreset: (presetId: ThemePresetId) => void;
   updateAudio: (patch: Partial<AudioSettings>) => void;
   updateVideoSettings: (patch: Partial<VideoSettings>) => void;
+  updateLyricsSettings: (patch: Partial<LyricsSettings>) => void;
+  updateOnlineSettings: (patch: Partial<OnlineSettings>) => void;
   setLanguage: (lang: 'en' | 'ar') => void;
   setCacheOfflineCopies: (val: boolean) => void;
   wipeAllData: () => Promise<void>;
@@ -296,9 +302,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ? (systemDark ? 'dark' : 'light')
       : settings.appearance.theme;
 
-  // Apply theme, accent, dynamic colors, font scale, animations, RTL
+  // Apply theme, preset, accent, dynamic colors, font scale, animations, RTL
   useEffect(() => {
     const root = document.documentElement;
+    const presetId = settings.appearance.themePreset || 'neon-pulse';
+    const presetMeta = THEME_PRESETS.find((p) => p.id === presetId) || THEME_PRESETS[0];
+
+    root.setAttribute('data-theme', presetId);
     root.classList.toggle('dark', resolvedTheme === 'dark' || resolvedTheme === 'amoled');
     root.classList.toggle('amoled', resolvedTheme === 'amoled');
     root.dir = settings.language === 'ar' ? 'rtl' : 'ltr';
@@ -316,9 +326,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       root.style.setProperty('--dynamic-2', currentTrack.dominantColors[1]);
       root.style.setProperty('--dynamic-3', currentTrack.dominantColors[2]);
     } else {
-      root.style.setProperty('--dynamic-1', accentColor);
-      root.style.setProperty('--dynamic-2', '#E11D48');
-      root.style.setProperty('--dynamic-3', '#6366F1');
+      root.style.setProperty('--dynamic-1', presetMeta.accentHex);
+      root.style.setProperty('--dynamic-2', presetMeta.accent2Hex);
+      root.style.setProperty('--dynamic-3', presetMeta.accent3Hex);
     }
 
     const fontMap = { sm: '0.92', md: '1', lg: '1.08', xl: '1.16' };
@@ -329,10 +339,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute(
-        'content',
-        resolvedTheme === 'amoled' ? '#000000' : resolvedTheme === 'dark' ? '#0B0B0F' : '#F4F5F8'
-      );
+      const themeHex =
+        resolvedTheme === 'amoled'
+          ? '#000000'
+          : resolvedTheme === 'light'
+            ? (presetMeta.isLight ? presetMeta.bgHex : '#F4F5F8')
+            : (!presetMeta.isLight ? presetMeta.bgHex : '#090B12');
+      metaTheme.setAttribute('content', themeHex);
     }
   }, [resolvedTheme, settings.appearance, settings.language, currentTrack]);
 
@@ -359,7 +372,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const onAppInstalled = () => {
       setIsInstalled(true);
       setInstallPrompt(null);
-      notify('Auralis installed successfully!', 'success');
+      notify('Aura installed successfully!', 'success');
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onAppInstalled);
@@ -1036,7 +1049,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const triggerInstall = useCallback(async () => {
     if (isInstalled) {
-      notify('Auralis is already installed as an app.', 'info');
+      notify('Aura is already installed as an app.', 'info');
       return;
     }
     if (!installPrompt) {
@@ -1181,10 +1194,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reorderPlaylistTracks,
     updateAppearance: (patch) =>
       setSettings((s) => ({ ...s, appearance: { ...s.appearance, ...patch } })),
+    applyThemePreset: (presetId) => {
+      const preset = THEME_PRESETS.find((p) => p.id === presetId);
+      if (!preset) return;
+      setSettings((s) => ({
+        ...s,
+        appearance: {
+          ...s.appearance,
+          themePreset: preset.id,
+          theme: preset.isLight ? 'light' : 'dark',
+          accentColor: preset.accentHex,
+        },
+      }));
+    },
     updateAudio: (patch) =>
       setSettings((s) => ({ ...s, audio: { ...s.audio, ...patch } })),
     updateVideoSettings: (patch) =>
       setSettings((s) => ({ ...s, video: { ...s.video, ...patch } })),
+    updateLyricsSettings: (patch) =>
+      setSettings((s) => ({ ...s, lyrics: { ...s.lyrics, ...patch } })),
+    updateOnlineSettings: (patch) =>
+      setSettings((s) => ({ ...s, online: { ...s.online, ...patch } })),
     setLanguage: (language) => setSettings((s) => ({ ...s, language })),
     setCacheOfflineCopies: (cacheOfflineCopies) => setSettings((s) => ({ ...s, cacheOfflineCopies })),
     wipeAllData,

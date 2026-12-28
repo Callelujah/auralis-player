@@ -11,7 +11,7 @@ export interface AudioEngineCallbacks {
   onMediaAction?: (action: 'play' | 'pause' | 'prev' | 'next' | 'seekto' | 'seekbackward' | 'seekforward', seekTime?: number) => void;
 }
 
-class AuralisAudioEngine {
+class AuraAudioEngine {
   private audio: HTMLAudioElement;
   private ctx: AudioContext | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
@@ -593,4 +593,4 @@ class AuralisAudioEngine {
   }
 }
 
-export const audioEngine = new AuralisAudioEngine();
+export const audioEngine = new AuraAudioEngine();

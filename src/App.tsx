@@ -35,9 +35,10 @@ const AppShell: React.FC = () => {
 
   if (!ready) {
     return (
-      <div className="min-h-dvh flex flex-col items-center justify-center bg-[#08080B] text-white gap-3">
-        <img src="/icons/icon.svg" alt="Auralis" className="w-16 h-16 rounded-2xl shadow-2xl" />
-        <p className="text-sm font-semibold tracking-wide text-white/70">Auralis</p>
+      <div className="min-h-dvh flex flex-col items-center justify-center bg-[#090B12] text-white gap-3">
+        <img src="/icons/icon.svg" alt="Aura" className="w-20 h-20 rounded-[24px] shadow-2xl" />
+        <p className="text-base font-bold tracking-wide">Aura</p>
+        <p className="text-[11px] text-white/45">by Mohannad Gamal</p>
       </div>
     );
   }

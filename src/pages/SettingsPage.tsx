@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronRight,
+  Clock,
   Database,
   Download,
   Film,
@@ -10,18 +13,29 @@ import {
   Globe,
   HardDrive,
   Info,
+  Languages,
   Monitor,
   Moon,
   Palette,
+  Radio,
   RefreshCw,
+  Share2,
+  ShieldCheck,
   Sliders,
   Sparkles,
+  Subtitles,
   Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ACCENT_PRESETS, PLAYER_STYLES } from '../services/defaults';
+import {
+  ACCENT_PRESETS,
+  APP_VERSION,
+  DEVELOPER_NAME,
+  PLAYER_STYLES,
+  THEME_PRESETS,
+} from '../services/defaults';
 import {
   clearOfflineBlobCache,
   exportBackup,
@@ -35,12 +49,26 @@ import {
   getVideoFormatMatrix,
 } from '../services/formatSupport';
 
+type SettingsSection =
+  | 'root'
+  | 'appearance'
+  | 'audio'
+  | 'video'
+  | 'lyrics'
+  | 'library'
+  | 'online'
+  | 'pwa'
+  | 'about';
+
 export const SettingsPage: React.FC = () => {
   const {
     settings,
     updateAppearance,
+    applyThemePreset,
     updateAudio,
     updateVideoSettings,
+    updateLyricsSettings,
+    updateOnlineSettings,
     setLanguage,
     setCacheOfflineCopies,
     setEqModalOpen,
@@ -55,10 +83,14 @@ export const SettingsPage: React.FC = () => {
     rescanLinkedFolders,
     removeLinkedFolder,
     openWelcome,
+    sleepTimerEndsAt,
+    sleepEndOfTrack,
+    setSleepTimer,
     notify,
     tr,
   } = useApp();
 
+  const [section, setSection] = useState<SettingsSection>('root');
   const [storageInfo, setStorageInfo] = useState<{
     usage: number;
     quota: number;
@@ -68,6 +100,7 @@ export const SettingsPage: React.FC = () => {
     playlistCount: number;
   } | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
   const backupInputRef = useRef<HTMLInputElement>(null);
 
   const audioMatrix = useMemo(() => getAudioFormatMatrix(), []);
@@ -79,17 +112,21 @@ export const SettingsPage: React.FC = () => {
 
   useEffect(() => {
     refreshStorage();
-  }, []);
+  }, [section]);
 
   const app = settings.appearance;
+  const activePreset =
+    THEME_PRESETS.find((p) => p.id === app.themePreset) || THEME_PRESETS[0];
 
   const handleExportBackup = async () => {
     const payload = await exportBackup();
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `auralis-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `aura-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     notify('Backup exported.', 'success');
@@ -102,448 +139,245 @@ export const SettingsPage: React.FC = () => {
       const res = await importBackup(payload);
       await reloadFromDB();
       refreshStorage();
-      notify(`Restored ${res.playlistsRestored} playlist(s) and updated ${res.tracksUpdated} track(s).`, 'success');
+      notify(
+        `Restored ${res.playlistsRestored} playlist(s) and updated ${res.tracksUpdated} track(s).`,
+        'success'
+      );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Backup restore failed.', 'error');
     }
   };
 
-  return (
-    <div className="px-4 max-w-2xl mx-auto space-y-5 pb-8">
-      <input
-        ref={backupInputRef}
-        type="file"
-        accept=".json,application/json"
-        className="hidden"
-        onChange={(e) => handleImportBackup(e.target.files?.[0])}
-      />
+  const handleCheckUpdates = async () => {
+    setCheckingUpdate(true);
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          await reg.update();
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            notify('Update downloaded — reload to activate the latest Aura version.', 'success');
+          } else {
+            notify(`Aura v${APP_VERSION} is up to date.`, 'success');
+          }
+        } else {
+          notify('Service worker runs in production HTTPS builds.', 'info');
+        }
+      } else {
+        notify('Service workers are not supported in this browser.', 'info');
+      }
+    } catch {
+      notify('Could not check for updates right now.', 'error');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
-      <header style={{ paddingTop: 'max(14px, var(--safe-top))' }}>
-        <h1 className="text-[22px] font-bold text-[var(--text)] tracking-tight leading-none">{tr('settings')}</h1>
-        <p className="text-[11px] text-[var(--text-muted)] mt-1">
-          Themes, player styles, audio engine, folders & offline PWA
-        </p>
-      </header>
+  const handleShareAura = async () => {
+    const shareData = {
+      title: 'Aura — Music & Video Player',
+      text: `Check out Aura v${APP_VERSION}, a premium Music & Video Player PWA developed by ${DEVELOPER_NAME}.`,
+      url: window.location.origin,
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(`${shareData.title} — ${shareData.url}`);
+        notify('App link copied to clipboard.', 'success');
+      }
+    } catch {
+      // cancelled share
+    }
+  };
 
-      {/* Permanent Install App (PWA Download) Card */}
-      <section className="p-4 rounded-2xl surface-card flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
-            {isInstalled ? <CheckCircle2 className="w-5 h-5 text-emerald-500" /> : <Download className="w-5 h-5" />}
-          </div>
-          <div className="min-w-0">
-            <p className="text-[13.5px] font-bold text-[var(--text)]">
-              {isInstalled ? tr('appInstalled') : tr('downloadApp')}
-            </p>
-            <p className="text-[11px] text-[var(--text-secondary)] truncate">
-              {isInstalled
-                ? 'Running in standalone app mode'
-                : installPrompt
-                  ? 'Tap to install Auralis on your home screen'
-                  : 'Install as a fullscreen offline PWA'}
-            </p>
-          </div>
-        </div>
-        {isInstalled ? (
-          <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-500 text-[11px] font-bold shrink-0">
-            Installed
-          </span>
-        ) : (
-          <button
-            onClick={triggerInstall}
-            className="h-9 px-4 rounded-full text-white text-xs font-semibold shrink-0 active:scale-95 transition-transform cursor-pointer"
-            style={{ background: 'var(--accent)' }}
-          >
-            {tr('installApp')}
-          </button>
+  const goBack = () => setSection('root');
+
+  const renderHeader = (title: string, subtitle?: string) => (
+    <header
+      className="flex items-center gap-2.5 pb-1"
+      style={{ paddingTop: 'max(14px, var(--safe-top))' }}
+    >
+      <button
+        onClick={goBack}
+        aria-label={tr('back')}
+        className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--bg-subtle)] text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
+      >
+        <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
+      </button>
+      <div className="min-w-0">
+        <h1 className="text-[19px] font-bold text-[var(--text)] leading-tight truncate">
+          {title}
+        </h1>
+        {subtitle && (
+          <p className="text-[11px] text-[var(--text-muted)] truncate">{subtitle}</p>
         )}
-      </section>
+      </div>
+    </header>
+  );
 
-      {/* Linked Media Folders (Persistent File System Access API) */}
-      <section className="p-4 rounded-2xl surface-card space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
-              <FolderSync className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-[var(--text)]">{tr('linkedFolders')}</h2>
-              <p className="text-[10.5px] text-[var(--text-secondary)]">Auto-scan local folders on launch</p>
-            </div>
-          </div>
-          <button
-            onClick={() => linkAndScanFolder('auto')}
-            className="h-8 px-3 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-[11px] font-semibold hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            + Link
-          </button>
-        </div>
+  // =====================================
+  // ROOT SETTINGS MENU (Clean & Scannable)
+  // =====================================
+  if (section === 'root') {
+    const navItems: {
+      id: Exclude<SettingsSection, 'root'>;
+      title: string;
+      desc: string;
+      icon: React.ComponentType<{ className?: string }>;
+      color: string;
+      badge?: string;
+    }[] = [
+      {
+        id: 'appearance',
+        title: tr('secAppearance'),
+        desc: tr('secAppearanceDesc'),
+        icon: Palette,
+        color: '#FF3A98',
+        badge: tr(`theme_${activePreset.id.replace('-', '_')}`),
+      },
+      {
+        id: 'audio',
+        title: tr('secAudio'),
+        desc: tr('secAudioDesc'),
+        icon: Sliders,
+        color: '#10B981',
+        badge: settings.audio.presetId.toUpperCase(),
+      },
+      {
+        id: 'video',
+        title: tr('secVideo'),
+        desc: tr('secVideoDesc'),
+        icon: Film,
+        color: '#6366F1',
+        badge: `${settings.video.defaultSpeed}x`,
+      },
+      {
+        id: 'lyrics',
+        title: tr('secLyrics'),
+        desc: tr('secLyricsDesc'),
+        icon: Subtitles,
+        color: '#0EA5E9',
+      },
+      {
+        id: 'library',
+        title: tr('secLibrary'),
+        desc: tr('secLibraryDesc'),
+        icon: HardDrive,
+        color: '#F59E0B',
+        badge: storageInfo ? `${storageInfo.trackCount + storageInfo.videoCount}` : undefined,
+      },
+      {
+        id: 'online',
+        title: tr('secOnline'),
+        desc: tr('secOnlineDesc'),
+        icon: Radio,
+        color: '#A855F7',
+      },
+      {
+        id: 'pwa',
+        title: tr('secPwa'),
+        desc: tr('secPwaDesc'),
+        icon: Download,
+        color: '#2298FF',
+        badge: isInstalled ? tr('appInstalled') : undefined,
+      },
+      {
+        id: 'about',
+        title: tr('secAbout'),
+        desc: tr('secAboutDesc'),
+        icon: Info,
+        color: '#64748B',
+        badge: `v${APP_VERSION}`,
+      },
+    ];
 
-        {linkedFolders.length === 0 ? (
-          <p className="text-[11px] text-[var(--text-muted)]">
-            No persistent folders linked yet. Link your Music or Videos folder to auto-refresh newly added files.
+    return (
+      <div className="px-4 max-w-2xl mx-auto space-y-4 pb-8 animate-fade-in">
+        <header style={{ paddingTop: 'max(14px, var(--safe-top))' }}>
+          <h1 className="text-[22px] font-bold text-[var(--text)] tracking-tight leading-none">
+            {tr('settings')}
+          </h1>
+          <p className="text-[11px] text-[var(--text-muted)] mt-1">
+            {tr('appName')} v{APP_VERSION} • {tr('developedBy')}
           </p>
-        ) : (
-          <div className="space-y-2">
-            {linkedFolders.map((dir) => (
-              <div
-                key={dir.id}
-                className="px-3 py-2.5 rounded-xl bg-[var(--bg-subtle)] flex items-center justify-between gap-2"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Folder className="w-4 h-4 text-amber-500 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[var(--text)] truncate">{dir.name}</p>
-                    <p className="text-[10px] text-[var(--text-muted)]">
-                      {dir.fileCount} media file(s) • Last scanned {new Date(dir.lastScannedAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => removeLinkedFolder(dir.id)}
-                  aria-label="Remove linked folder"
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-rose-500 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        </header>
 
-        <div className="flex flex-wrap gap-2 pt-1">
-          {linkedFolders.length > 0 && (
+        {/* Compact Permanent Install App Banner */}
+        <section className="p-3.5 rounded-2xl surface-card flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <img src="/icons/icon.svg" alt="Aura" className="w-11 h-11 rounded-2xl shrink-0 shadow" />
+            <div className="min-w-0">
+              <p className="text-[13.5px] font-bold text-[var(--text)]">
+                {isInstalled ? tr('appInstalled') : tr('downloadApp')}
+              </p>
+              <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                {isInstalled
+                  ? 'Running in standalone app mode'
+                  : installPrompt
+                    ? 'Ready — tap to install Aura'
+                    : 'Add Aura to your home screen'}
+              </p>
+            </div>
+          </div>
+          {isInstalled ? (
+            <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500 text-[10.5px] font-bold flex items-center gap-1 shrink-0">
+              <CheckCircle2 className="w-3 h-3" /> OK
+            </span>
+          ) : (
             <button
-              onClick={() => rescanLinkedFolders(true)}
-              className="h-8 px-3 rounded-full text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
+              onClick={triggerInstall}
+              className="h-9 px-4 rounded-full text-white text-xs font-semibold shrink-0 active:scale-95 transition-transform cursor-pointer"
               style={{ background: 'var(--accent)' }}
             >
-              <RefreshCw className="w-3 h-3" /> {tr('rescanFolders')}
+              {tr('installApp')}
             </button>
           )}
-          <button
-            onClick={openWelcome}
-            className="h-8 px-3 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)] text-[11px] font-semibold cursor-pointer"
-          >
-            Folder Welcome Guide
-          </button>
-        </div>
-      </section>
+        </section>
 
-      {/* Appearance & Themes Studio */}
-      <section className="p-4 rounded-2xl surface-card space-y-5">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-accent-soft text-accent flex items-center justify-center">
-            <Palette className="w-4 h-4" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-[var(--text)]">{tr('appearance')}</h2>
-            <p className="text-[11px] text-[var(--text-secondary)]">Personalize themes, colors, layout & animations</p>
-          </div>
-        </div>
-
-        {/* Theme Mode */}
-        <div>
-          <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">App Theme</span>
-          <div className="grid grid-cols-4 gap-2">
-            {(
-              [
-                { id: 'dark', label: tr('dark'), icon: Moon },
-                { id: 'amoled', label: tr('amoled'), icon: Sparkles },
-                { id: 'light', label: tr('light'), icon: Sun },
-                { id: 'auto', label: tr('auto'), icon: Monitor },
-              ] as const
-            ).map(({ id, label, icon: Icon }) => (
+        {/* Structured Android Settings Menu */}
+        <div className="surface-card rounded-2xl overflow-hidden android-list-divider">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
               <button
-                key={id}
-                onClick={() => updateAppearance({ theme: id })}
-                className={`h-11 rounded-2xl text-[11px] font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 border transition-all cursor-pointer ${
-                  app.theme === id
-                    ? 'text-white border-transparent shadow-md'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text)] border-transparent hover:bg-[var(--bg-hover)]'
-                }`}
-                style={app.theme === id ? { background: 'var(--accent)' } : undefined}
+                key={item.id}
+                onClick={() => setSection(item.id)}
+                className="w-full px-3.5 py-3.5 flex items-center gap-3 text-left hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-hover)] transition-colors cursor-pointer"
               >
-                <Icon className="w-3.5 h-3.5" /> <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Accent Color */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-[var(--text-secondary)]">Accent Color</span>
-            <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] cursor-pointer">
-              Custom
-              <input
-                type="color"
-                value={app.accentColor}
-                onChange={(e) => updateAppearance({ accentColor: e.target.value })}
-                className="w-6 h-6 rounded-full border-0 bg-transparent cursor-pointer"
-              />
-            </label>
-          </div>
-          <div className="flex flex-wrap gap-2.5">
-            {ACCENT_PRESETS.map((preset) => {
-              const active = app.accentColor.toLowerCase() === preset.hex.toLowerCase();
-              return (
-                <button
-                  key={preset.id}
-                  onClick={() => updateAppearance({ accentColor: preset.hex })}
-                  title={preset.name}
-                  className="w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-90 cursor-pointer ring-2 ring-offset-2 ring-offset-transparent"
-                  style={{
-                    background: preset.hex,
-                    borderColor: active ? '#fff' : 'transparent',
-                    boxShadow: active ? `0 0 0 2px ${preset.hex}` : undefined,
-                  }}
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ background: `${item.color}1F`, color: item.color }}
                 >
-                  {active && <Check className="w-4 h-4 text-white" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Dynamic Album Artwork Color */}
-        <ToggleRow
-          title="Dynamic Album Artwork Colors"
-          desc="Adapts accent glow and gradients to the currently playing track cover"
-          checked={app.dynamicArtworkColors}
-          onChange={(v) => updateAppearance({ dynamicArtworkColors: v })}
-        />
-
-        {/* Background Style */}
-        <div>
-          <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">Background Style</span>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {(['solid', 'gradient', 'blur', 'aurora'] as const).map((bg) => (
-              <button
-                key={bg}
-                onClick={() => updateAppearance({ backgroundStyle: bg })}
-                className={`py-2 rounded-xl text-xs font-semibold capitalize cursor-pointer ${
-                  app.backgroundStyle === bg
-                    ? 'text-white'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                }`}
-                style={app.backgroundStyle === bg ? { background: 'var(--accent)' } : undefined}
-              >
-                {bg}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Player Interface Style */}
-        <div>
-          <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">{tr('playerStyle')}</span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {PLAYER_STYLES.map((ps) => {
-              const active = app.playerStyle === ps.id;
-              return (
-                <button
-                  key={ps.id}
-                  onClick={() => updateAppearance({ playerStyle: ps.id })}
-                  className={`p-3 rounded-2xl text-left border transition-all cursor-pointer ${
-                    active
-                      ? 'border-accent bg-accent-soft'
-                      : 'border-[var(--border)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold text-[var(--text)]">{ps.name}</p>
-                    {active && <Check className="w-3.5 h-3.5 text-accent" />}
+                  <Icon className="w-[19px] h-[19px]" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <p className="text-[13.5px] font-semibold text-[var(--text)] truncate">
+                      {item.title}
+                    </p>
+                    {item.badge && (
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[9.5px] font-semibold text-[var(--text-secondary)] shrink-0">
+                        {item.badge}
+                      </span>
+                    )}
                   </div>
-                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">{ps.desc}</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Artwork Presentation */}
-        <div>
-          <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">Artwork Presentation</span>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {(['rounded', 'square', 'circle', 'elevated'] as const).map((shape) => (
-              <button
-                key={shape}
-                onClick={() => updateAppearance({ artworkShape: shape })}
-                className={`py-2 rounded-xl text-xs font-semibold capitalize cursor-pointer ${
-                  app.artworkShape === shape
-                    ? 'text-white'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                }`}
-                style={app.artworkShape === shape ? { background: 'var(--accent)' } : undefined}
-              >
-                {shape}
+                  <p className="text-[11px] text-[var(--text-muted)] truncate mt-0.5">
+                    {item.desc}
+                  </p>
+                </div>
+                <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0 rtl:rotate-180" />
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
 
-        {/* Animation Intensity */}
-        <div>
-          <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">Animation Intensity</span>
-          <div className="grid grid-cols-3 gap-2">
-            {(['full', 'subtle', 'off'] as const).map((anim) => (
-              <button
-                key={anim}
-                onClick={() => updateAppearance({ animationIntensity: anim })}
-                className={`py-2 rounded-xl text-xs font-semibold capitalize cursor-pointer ${
-                  app.animationIntensity === anim
-                    ? 'text-white'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                }`}
-                style={app.animationIntensity === anim ? { background: 'var(--accent)' } : undefined}
-              >
-                {anim === 'off' ? 'Reduced (Off)' : anim}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Navigation Layout */}
-        <div>
-          <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">Navigation Layout</span>
-          <div className="grid grid-cols-3 gap-2">
-            {(['pill', 'docked', 'compact'] as const).map((nav) => (
-              <button
-                key={nav}
-                onClick={() => updateAppearance({ navLayout: nav })}
-                className={`py-2 rounded-xl text-xs font-semibold capitalize cursor-pointer ${
-                  app.navLayout === nav
-                    ? 'text-white'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                }`}
-                style={app.navLayout === nav ? { background: 'var(--accent)' } : undefined}
-              >
-                {nav === 'pill' ? 'Floating Pill' : nav === 'docked' ? 'Docked Bar' : 'Compact Icons'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Font Size */}
-        <div>
-          <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">Font Size</span>
-          <div className="grid grid-cols-4 gap-2">
-            {([
-              { id: 'sm', label: 'Small' },
-              { id: 'md', label: 'Medium' },
-              { id: 'lg', label: 'Large' },
-              { id: 'xl', label: 'XL' },
-            ] as const).map((f) => (
-              <button
-                key={f.id}
-                onClick={() => updateAppearance({ fontSize: f.id })}
-                className={`py-2 rounded-xl text-xs font-semibold cursor-pointer ${
-                  app.fontSize === f.id
-                    ? 'text-white'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                }`}
-                style={app.fontSize === f.id ? { background: 'var(--accent)' } : undefined}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Audio & Equalizer */}
-      <section className="p-5 rounded-3xl surface-card space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
-              <Sliders className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[var(--text)]">{tr('equalizer')}</h2>
-              <p className="text-[11px] text-[var(--text-secondary)]">10-band EQ, Bass Boost, Virtualizer & Normalization</p>
-            </div>
-          </div>
-          <button
-            onClick={() => setEqModalOpen(true)}
-            className="px-4 h-9 rounded-full text-white text-xs font-semibold cursor-pointer"
-            style={{ background: 'var(--accent)' }}
-          >
-            Open EQ
-          </button>
-        </div>
-
-        <ToggleRow
-          title="Resume Previous Session"
-          desc="Restore last played track, position, queue, and shuffle/repeat on launch"
-          checked={settings.audio.resumeOnLoad}
-          onChange={(v) => updateAudio({ resumeOnLoad: v })}
-        />
-        <ToggleRow
-          title="Show Audio Visualizer Bars"
-          desc="Subtle real-time spectrum bars when Web Audio FX is enabled"
-          checked={settings.audio.showVisualizer}
-          onChange={(v) => updateAudio({ showVisualizer: v })}
-        />
-      </section>
-
-      {/* Video Settings */}
-      <section className="p-5 rounded-3xl surface-card space-y-4">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center">
-            <Film className="w-4 h-4" />
-          </div>
-          <h2 className="text-base font-bold text-[var(--text)]">Video Settings</h2>
-        </div>
-
-        <ToggleRow
-          title="Auto-Resume Videos"
-          desc="Continue watching from your last saved position"
-          checked={settings.video.autoResume}
-          onChange={(v) => updateVideoSettings({ autoResume: v })}
-        />
-        <ToggleRow
-          title="Gesture Controls"
-          desc="Vertical drag for brightness overlay (left) & volume (right)"
-          checked={settings.video.gestureControls}
-          onChange={(v) => updateVideoSettings({ gestureControls: v })}
-        />
-        <ToggleRow
-          title="Auto Landscape in Fullscreen"
-          desc="Requests screen orientation lock when supported by the browser"
-          checked={settings.video.autoLandscape}
-          onChange={(v) => updateVideoSettings({ autoLandscape: v })}
-        />
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-xs font-semibold text-[var(--text)]">Subtitle Size</span>
-          <div className="flex gap-1.5">
-            {(['sm', 'md', 'lg'] as const).map((sz) => (
-              <button
-                key={sz}
-                onClick={() => updateVideoSettings({ subtitleFontSize: sz })}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold uppercase cursor-pointer ${
-                  settings.video.subtitleFontSize === sz
-                    ? 'text-white'
-                    : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
-                }`}
-                style={settings.video.subtitleFontSize === sz ? { background: 'var(--accent)' } : undefined}
-              >
-                {sz}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Language */}
-      <section className="p-4 rounded-2xl surface-card space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Globe className="w-5 h-5 text-accent" />
-            <div>
-              <p className="text-sm font-bold text-[var(--text)]">{tr('language')}</p>
-              <p className="text-[11px] text-[var(--text-secondary)]">Switch between English & العربية (RTL)</p>
-            </div>
+        {/* Quick Language Pill Row */}
+        <div className="px-3.5 py-3 rounded-2xl surface-card flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs font-semibold text-[var(--text)]">
+            <Languages className="w-4 h-4 text-accent" />
+            {tr('language')}
           </div>
           <div className="flex gap-1.5">
             <button
@@ -566,165 +400,845 @@ export const SettingsPage: React.FC = () => {
             </button>
           </div>
         </div>
-      </section>
 
-      {/* Storage & Backup */}
-      <section className="p-5 rounded-3xl surface-card space-y-4">
-        <div className="flex items-center gap-2.5">
-          <HardDrive className="w-5 h-5 text-accent" />
-          <h2 className="text-base font-bold text-[var(--text)]">{tr('storage')} & {tr('backup')}</h2>
-        </div>
+        <p className="text-center text-[11px] text-[var(--text-muted)] pt-1">
+          {tr('appName')} v{APP_VERSION} • {tr('developedBy')}
+        </p>
+      </div>
+    );
+  }
 
-        <ToggleRow
-          title="Cache Offline Media Copies"
-          desc="Store imported files (<150 MB) inside IndexedDB for offline playback"
-          checked={settings.cacheOfflineCopies}
-          onChange={setCacheOfflineCopies}
-        />
+  return (
+    <div className="px-4 max-w-2xl mx-auto space-y-4 pb-8 animate-fade-in">
+      <input
+        ref={backupInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => handleImportBackup(e.target.files?.[0])}
+      />
 
-        {storageInfo && (
-          <div className="p-3.5 rounded-2xl bg-[var(--bg-subtle)] space-y-2 text-xs">
-            <div className="flex justify-between text-[var(--text)] font-semibold">
-              <span>IndexedDB Usage</span>
-              <span className="tabular-nums">
-                {formatBytes(storageInfo.usage)} / {formatBytes(storageInfo.quota)}
+      {/* ==============================
+          1. APPEARANCE & THEMES
+          ============================== */}
+      {section === 'appearance' && (
+        <>
+          {renderHeader(tr('secAppearance'), tr('secAppearanceDesc'))}
+
+          {/* 6 Modern Curated Themes */}
+          <section className="p-4 rounded-2xl surface-card space-y-3">
+            <span className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-accent" /> {tr('modernThemes')}
+            </span>
+            <div className="grid grid-cols-2 gap-2.5">
+              {THEME_PRESETS.map((preset) => {
+                const active = app.themePreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    onClick={() => applyThemePreset(preset.id)}
+                    className={`p-2.5 rounded-2xl text-left border transition-all cursor-pointer ${
+                      active
+                        ? 'border-accent ring-1 ring-[var(--accent)]'
+                        : 'border-[var(--border)] hover:border-[var(--border-strong)]'
+                    }`}
+                    style={{ background: preset.bgHex }}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center -space-x-1">
+                        <span
+                          className="w-5 h-5 rounded-full ring-2 ring-black/30"
+                          style={{ background: preset.accentHex }}
+                        />
+                        <span
+                          className="w-5 h-5 rounded-full ring-2 ring-black/30"
+                          style={{ background: preset.accent2Hex }}
+                        />
+                        <span
+                          className="w-5 h-5 rounded-full ring-2 ring-black/30"
+                          style={{ background: preset.cardHex }}
+                        />
+                      </div>
+                      {active && (
+                        <span
+                          className="w-5 h-5 rounded-full flex items-center justify-center text-white"
+                          style={{ background: preset.accentHex }}
+                        >
+                          <Check className="w-3 h-3" />
+                        </span>
+                      )}
+                    </div>
+                    <p
+                      className="text-xs font-bold truncate"
+                      style={{ color: preset.isLight ? '#1E293B' : '#F8FAFC' }}
+                    >
+                      {tr(`theme_${preset.id.replace('-', '_')}`)}
+                    </p>
+                    <p
+                      className="text-[10px] truncate mt-0.5"
+                      style={{ color: preset.isLight ? '#64748B' : 'rgba(248,250,252,0.65)' }}
+                    >
+                      {preset.isLight ? 'Light Editorial' : 'Dark Modern'}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Theme Mode & Accent */}
+          <section className="p-4 rounded-2xl surface-card space-y-4">
+            <div>
+              <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">Base Mode</span>
+              <div className="grid grid-cols-4 gap-2">
+                {(
+                  [
+                    { id: 'dark', label: tr('dark'), icon: Moon },
+                    { id: 'amoled', label: tr('amoled'), icon: Sparkles },
+                    { id: 'light', label: tr('light'), icon: Sun },
+                    { id: 'auto', label: tr('auto'), icon: Monitor },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    onClick={() => updateAppearance({ theme: id })}
+                    className={`h-11 rounded-2xl text-[11px] font-semibold flex flex-col sm:flex-row items-center justify-center gap-1 transition-all cursor-pointer ${
+                      app.theme === id
+                        ? 'text-white shadow-md'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                    style={app.theme === id ? { background: 'var(--accent)' } : undefined}
+                  >
+                    <Icon className="w-3.5 h-3.5" /> <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">Accent Color</span>
+                <label className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] cursor-pointer">
+                  Custom
+                  <input
+                    type="color"
+                    value={app.accentColor}
+                    onChange={(e) => updateAppearance({ accentColor: e.target.value })}
+                    className="w-6 h-6 rounded-full border-0 bg-transparent cursor-pointer"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2.5">
+                {ACCENT_PRESETS.map((preset) => {
+                  const active = app.accentColor.toLowerCase() === preset.hex.toLowerCase();
+                  return (
+                    <button
+                      key={preset.id}
+                      onClick={() => updateAppearance({ accentColor: preset.hex })}
+                      title={preset.name}
+                      className="w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-90 cursor-pointer"
+                      style={{
+                        background: preset.hex,
+                        boxShadow: active ? `0 0 0 2px var(--bg), 0 0 0 4px ${preset.hex}` : undefined,
+                      }}
+                    >
+                      {active && <Check className="w-4 h-4 text-white" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <ToggleRow
+              title="Dynamic Album Artwork Colors"
+              desc="Adapt accent glow to the currently playing cover art"
+              checked={app.dynamicArtworkColors}
+              onChange={(v) => updateAppearance({ dynamicArtworkColors: v })}
+            />
+          </section>
+
+          {/* Layout, Font, Animation & Player Style */}
+          <section className="p-4 rounded-2xl surface-card space-y-4">
+            <div>
+              <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">
+                {tr('playerStyle')}
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {PLAYER_STYLES.map((ps) => {
+                  const active = app.playerStyle === ps.id;
+                  return (
+                    <button
+                      key={ps.id}
+                      onClick={() => updateAppearance({ playerStyle: ps.id })}
+                      className={`p-3 rounded-2xl text-left border transition-all cursor-pointer ${
+                        active
+                          ? 'border-accent bg-accent-soft'
+                          : 'border-[var(--border)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-[var(--text)]">{ps.name}</p>
+                        {active && <Check className="w-3.5 h-3.5 text-accent" />}
+                      </div>
+                      <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">{ps.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <SegmentedRow
+              label="Background Style"
+              value={app.backgroundStyle}
+              options={[
+                { id: 'solid', label: 'Solid' },
+                { id: 'gradient', label: 'Gradient' },
+                { id: 'blur', label: 'Blur' },
+                { id: 'aurora', label: 'Aurora' },
+              ]}
+              onChange={(v) => updateAppearance({ backgroundStyle: v as typeof app.backgroundStyle })}
+            />
+
+            <SegmentedRow
+              label="Artwork Presentation"
+              value={app.artworkShape}
+              options={[
+                { id: 'rounded', label: 'Rounded' },
+                { id: 'square', label: 'Square' },
+                { id: 'circle', label: 'Circle' },
+                { id: 'elevated', label: 'Elevated' },
+              ]}
+              onChange={(v) => updateAppearance({ artworkShape: v as typeof app.artworkShape })}
+            />
+
+            <SegmentedRow
+              label="Navigation Layout"
+              value={app.navLayout}
+              options={[
+                { id: 'pill', label: 'Pill' },
+                { id: 'docked', label: 'Docked' },
+                { id: 'compact', label: 'Compact' },
+              ]}
+              onChange={(v) => updateAppearance({ navLayout: v as typeof app.navLayout })}
+            />
+
+            <SegmentedRow
+              label="Animation Intensity"
+              value={app.animationIntensity}
+              options={[
+                { id: 'full', label: 'Full' },
+                { id: 'subtle', label: 'Subtle' },
+                { id: 'off', label: 'Off' },
+              ]}
+              onChange={(v) => updateAppearance({ animationIntensity: v as typeof app.animationIntensity })}
+            />
+
+            <SegmentedRow
+              label="Font Size"
+              value={app.fontSize}
+              options={[
+                { id: 'sm', label: 'SM' },
+                { id: 'md', label: 'MD' },
+                { id: 'lg', label: 'LG' },
+                { id: 'xl', label: 'XL' },
+              ]}
+              onChange={(v) => updateAppearance({ fontSize: v as typeof app.fontSize })}
+            />
+          </section>
+        </>
+      )}
+
+      {/* ==============================
+          2. AUDIO & EQUALIZER
+          ============================== */}
+      {section === 'audio' && (
+        <>
+          {renderHeader(tr('secAudio'), tr('secAudioDesc'))}
+
+          <section className="p-4 rounded-2xl surface-card space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-[var(--text)]">10-Band Equalizer & Sound FX</p>
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  Preset: <strong className="text-accent uppercase">{settings.audio.presetId}</strong> • Bass +{settings.audio.bassBoost} dB • Virtualizer {settings.audio.virtualizer}%
+                </p>
+              </div>
+              <button
+                onClick={() => setEqModalOpen(true)}
+                className="px-4 h-9 rounded-full text-white text-xs font-semibold cursor-pointer shrink-0"
+                style={{ background: 'var(--accent)' }}
+              >
+                Open EQ
+              </button>
+            </div>
+
+            <ToggleRow
+              title="Web Audio FX Engine"
+              desc="Enable EQ, Bass Boost, Stereo Virtualizer, Balance & Normalization"
+              checked={settings.audio.useWebAudioFX}
+              onChange={(v) => updateAudio({ useWebAudioFX: v })}
+            />
+            <ToggleRow
+              title="Resume Previous Session"
+              desc="Restore last played track, position, queue & repeat mode"
+              checked={settings.audio.resumeOnLoad}
+              onChange={(v) => updateAudio({ resumeOnLoad: v })}
+            />
+            <ToggleRow
+              title="Show Visualizer Bars"
+              desc="Subtle spectrum animation inside full player"
+              checked={settings.audio.showVisualizer}
+              onChange={(v) => updateAudio({ showVisualizer: v })}
+            />
+          </section>
+
+          <section className="p-4 rounded-2xl surface-card space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-[var(--text)]">
+              <Database className="w-4 h-4 text-accent" /> Live Audio Codec Support (OPUS prioritized)
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+              {audioMatrix.map((f) => (
+                <div key={f.ext} title={f.note} className="px-2 py-2 rounded-xl bg-[var(--bg-subtle)] text-center">
+                  <p className="text-[11px] font-bold text-[var(--text)]">{f.label}</p>
+                  <p
+                    className={`text-[9.5px] font-semibold capitalize ${
+                      f.support === 'full'
+                        ? 'text-emerald-500'
+                        : f.support === 'fallback'
+                          ? 'text-sky-500'
+                          : f.support === 'partial'
+                            ? 'text-amber-500'
+                            : 'text-rose-400'
+                    }`}
+                  >
+                    {f.support}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* ==============================
+          3. VIDEO & PLAYBACK
+          ============================== */}
+      {section === 'video' && (
+        <>
+          {renderHeader(tr('secVideo'), tr('secVideoDesc'))}
+
+          <section className="p-4 rounded-2xl surface-card space-y-4">
+            <SegmentedRow
+              label="Default Video Speed"
+              value={String(settings.video.defaultSpeed)}
+              options={[
+                { id: '0.5', label: '0.5x' },
+                { id: '1', label: '1x' },
+                { id: '1.25', label: '1.25x' },
+                { id: '1.5', label: '1.5x' },
+                { id: '2', label: '2x' },
+              ]}
+              onChange={(v) => updateVideoSettings({ defaultSpeed: Number(v) })}
+            />
+            <SegmentedRow
+              label="Subtitle Font Size"
+              value={settings.video.subtitleFontSize}
+              options={[
+                { id: 'sm', label: 'Small' },
+                { id: 'md', label: 'Medium' },
+                { id: 'lg', label: 'Large' },
+              ]}
+              onChange={(v) => updateVideoSettings({ subtitleFontSize: v as 'sm' | 'md' | 'lg' })}
+            />
+            <SegmentedRow
+              label="Double-Tap Seek Step"
+              value={String(settings.video.doubleTapSeconds)}
+              options={[
+                { id: '5', label: '5s' },
+                { id: '10', label: '10s' },
+                { id: '15', label: '15s' },
+                { id: '30', label: '30s' },
+              ]}
+              onChange={(v) => updateVideoSettings({ doubleTapSeconds: Number(v) })}
+            />
+            <ToggleRow
+              title="Auto-Resume Videos"
+              desc="Continue watching from your last saved position"
+              checked={settings.video.autoResume}
+              onChange={(v) => updateVideoSettings({ autoResume: v })}
+            />
+            <ToggleRow
+              title="Gesture Controls"
+              desc="Vertical drag for brightness overlay (left) & volume (right)"
+              checked={settings.video.gestureControls}
+              onChange={(v) => updateVideoSettings({ gestureControls: v })}
+            />
+            <ToggleRow
+              title="Auto Landscape in Fullscreen"
+              desc="Requests screen orientation lock when supported"
+              checked={settings.video.autoLandscape}
+              onChange={(v) => updateVideoSettings({ autoLandscape: v })}
+            />
+            <ToggleRow
+              title="Show Hidden Videos"
+              desc="Display videos previously hidden from the main Video grid"
+              checked={settings.video.showHidden}
+              onChange={(v) => updateVideoSettings({ showHidden: v })}
+            />
+          </section>
+
+          <section className="p-4 rounded-2xl surface-card space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-[var(--text)]">
+                <Clock className="w-4 h-4 text-accent" /> Quick Sleep Timer
+              </div>
+              <span className="text-[11px] font-semibold text-accent">
+                {sleepEndOfTrack
+                  ? 'End of track'
+                  : sleepTimerEndsAt
+                    ? `${Math.max(1, Math.ceil((sleepTimerEndsAt - Date.now()) / 60000))} min left`
+                    : 'Off'}
               </span>
             </div>
-            <div className="h-2 rounded-full bg-[var(--bg-hover)] overflow-hidden">
-              <div
-                className="h-full rounded-full"
-                style={{
-                  width: `${Math.min(100, (storageInfo.usage / Math.max(1, storageInfo.quota)) * 100)}%`,
-                  background: 'var(--accent)',
-                }}
-              />
-            </div>
-            <p className="text-[11px] text-[var(--text-muted)]">
-              {storageInfo.trackCount} tracks • {storageInfo.videoCount} videos • {storageInfo.playlistCount} playlists • {storageInfo.cachedBlobCount} cached offline files
-            </p>
-          </div>
-        )}
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={handleExportBackup}
-            className="h-9 px-3.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export Backup
-          </button>
-          <button
-            onClick={() => backupInputRef.current?.click()}
-            className="h-9 px-3.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" /> Restore Backup
-          </button>
-          <button
-            onClick={async () => {
-              await removeDuplicates();
-              refreshStorage();
-            }}
-            className="h-9 px-3.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-xs font-semibold cursor-pointer"
-          >
-            Clean Duplicates
-          </button>
-          <button
-            onClick={async () => {
-              await clearOfflineBlobCache();
-              refreshStorage();
-              notify('Offline media cache cleared (metadata kept).', 'info');
-            }}
-            className="h-9 px-3.5 rounded-full bg-amber-500/15 text-amber-500 text-xs font-semibold cursor-pointer"
-          >
-            Clear Offline Cache
-          </button>
-          <button
-            onClick={async () => {
-              if (!confirmWipe) {
-                setConfirmWipe(true);
-                window.setTimeout(() => setConfirmWipe(false), 4000);
-                return;
-              }
-              await wipeAllData();
-              setConfirmWipe(false);
-              refreshStorage();
-            }}
-            className="h-9 px-3.5 rounded-full bg-rose-500/15 text-rose-500 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" /> {confirmWipe ? 'Tap again to wipe all' : 'Reset Library'}
-          </button>
-        </div>
-      </section>
-
-      {/* Codec Compatibility Matrix */}
-      <section className="p-5 rounded-3xl surface-card space-y-4">
-        <div className="flex items-center gap-2.5">
-          <Database className="w-5 h-5 text-accent" />
-          <h2 className="text-base font-bold text-[var(--text)]">Live Browser Codec Support</h2>
-        </div>
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">Audio</p>
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-            {audioMatrix.map((f) => (
-              <div
-                key={f.ext}
-                title={f.note}
-                className="px-2.5 py-2 rounded-xl bg-[var(--bg-subtle)] text-center"
+            <div className="flex flex-wrap gap-1.5">
+              {[0, 10, 15, 30, 45, 60].map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setSleepTimer(m === 0 ? null : m)}
+                  className="px-3 py-1.5 rounded-xl bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  {m === 0 ? 'Off' : `${m}m`}
+                </button>
+              ))}
+              <button
+                onClick={() => setSleepTimer(null, true)}
+                className="px-3 py-1.5 rounded-xl bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer"
               >
-                <p className="text-[11px] font-bold text-[var(--text)]">{f.label}</p>
-                <p
-                  className={`text-[9.5px] font-semibold capitalize ${
-                    f.support === 'full'
-                      ? 'text-emerald-500'
-                      : f.support === 'fallback'
-                        ? 'text-sky-500'
+                End of track
+              </button>
+            </div>
+          </section>
+
+          <section className="p-4 rounded-2xl surface-card space-y-2.5">
+            <p className="text-xs font-bold text-[var(--text)]">Live Video Codec Support</p>
+            <div className="grid grid-cols-4 gap-1.5">
+              {videoMatrix.map((f) => (
+                <div key={f.ext} title={f.note} className="px-2 py-2 rounded-xl bg-[var(--bg-subtle)] text-center">
+                  <p className="text-[11px] font-bold text-[var(--text)]">{f.label}</p>
+                  <p
+                    className={`text-[9.5px] font-semibold capitalize ${
+                      f.support === 'full'
+                        ? 'text-emerald-500'
                         : f.support === 'partial'
                           ? 'text-amber-500'
                           : 'text-rose-400'
-                  }`}
-                >
-                  {f.support}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">Video</p>
-          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
-            {videoMatrix.map((f) => (
-              <div
-                key={f.ext}
-                title={f.note}
-                className="px-2 py-2 rounded-xl bg-[var(--bg-subtle)] text-center"
-              >
-                <p className="text-[11px] font-bold text-[var(--text)]">{f.label}</p>
-                <p
-                  className={`text-[9.5px] font-semibold capitalize ${
-                    f.support === 'full'
-                      ? 'text-emerald-500'
-                      : f.support === 'partial'
-                        ? 'text-amber-500'
-                        : 'text-rose-400'
-                  }`}
-                >
-                  {f.support}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+                    }`}
+                  >
+                    {f.support}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
 
-      {/* About */}
-      <section className="p-5 rounded-3xl surface-card flex items-start gap-3">
-        <Info className="w-5 h-5 text-accent shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <h2 className="text-sm font-bold text-[var(--text)]">{tr('about')} — v1.0.0</h2>
-          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-            Auralis is a privacy-first Progressive Web App for local music & video playback. All media metadata, playlists, and optional offline copies stay strictly on your device inside IndexedDB. Built with React, TypeScript, Tailwind CSS, Web Audio API, and Media Session API.
-          </p>
-        </div>
-      </section>
+      {/* ==============================
+          4. LYRICS & TRANSLATION
+          ============================== */}
+      {section === 'lyrics' && (
+        <>
+          {renderHeader(tr('secLyrics'), tr('secLyricsDesc'))}
+
+          <section className="p-4 rounded-2xl surface-card space-y-4">
+            <ToggleRow
+              title="Auto-Fetch Synced Lyrics (LRCLIB preference)"
+              desc="Remember preference when lyrics lookup is triggered online. Embedded ID3/Vorbis lyrics always load locally offline."
+              checked={settings.lyrics.autoFetchLRCLIB}
+              onChange={(v) => updateLyricsSettings({ autoFetchLRCLIB: v })}
+            />
+            <ToggleRow
+              title="Enable Lyrics Translation"
+              desc="Display translated line preference alongside lyrics"
+              checked={settings.lyrics.translationEnabled}
+              onChange={(v) => updateLyricsSettings({ translationEnabled: v })}
+            />
+            <SegmentedRow
+              label="Translation Target Language"
+              value={settings.lyrics.translationTarget}
+              options={[
+                { id: 'ar', label: 'العربية' },
+                { id: 'en', label: 'EN' },
+                { id: 'fr', label: 'FR' },
+                { id: 'es', label: 'ES' },
+                { id: 'off', label: 'Off' },
+              ]}
+              onChange={(v) =>
+                updateLyricsSettings({
+                  translationTarget: v as typeof settings.lyrics.translationTarget,
+                })
+              }
+            />
+            <SegmentedRow
+              label="Lyrics Line Size"
+              value={settings.lyrics.lineSize}
+              options={[
+                { id: 'sm', label: 'Compact' },
+                { id: 'md', label: 'Standard' },
+                { id: 'lg', label: 'Large' },
+              ]}
+              onChange={(v) => updateLyricsSettings({ lineSize: v as 'sm' | 'md' | 'lg' })}
+            />
+          </section>
+
+          <section className="p-4 rounded-2xl surface-card flex items-start gap-2.5 text-[11.5px] text-[var(--text-secondary)]">
+            <Info className="w-4 h-4 text-accent mt-0.5 shrink-0" />
+            <span>
+              Aura reads embedded <strong>USLT</strong> (MP3), <strong>LYRICS</strong> (FLAC/OPUS/OGG), and <strong>©lyr</strong> (M4A) lyrics offline automatically. You can also edit or paste lyrics on any track using <em>Track Menu → Edit Info & Lyrics</em>.
+            </span>
+          </section>
+        </>
+      )}
+
+      {/* ==============================
+          5. LIBRARY, FOLDERS & STORAGE
+          ============================== */}
+      {section === 'library' && (
+        <>
+          {renderHeader(tr('secLibrary'), tr('secLibraryDesc'))}
+
+          <section className="p-4 rounded-2xl surface-card space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FolderSync className="w-4 h-4 text-amber-500" />
+                <h2 className="text-sm font-bold text-[var(--text)]">{tr('linkedFolders')}</h2>
+              </div>
+              <button
+                onClick={() => linkAndScanFolder('auto')}
+                className="h-8 px-3 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-[11px] font-semibold hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                + Link Folder
+              </button>
+            </div>
+
+            {linkedFolders.length === 0 ? (
+              <p className="text-[11px] text-[var(--text-muted)]">
+                No persistent folders linked yet. Link your Music or Videos folder to auto-refresh newly added files.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {linkedFolders.map((dir) => (
+                  <div
+                    key={dir.id}
+                    className="px-3 py-2.5 rounded-xl bg-[var(--bg-subtle)] flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Folder className="w-4 h-4 text-amber-500 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[var(--text)] truncate">{dir.name}</p>
+                        <p className="text-[10px] text-[var(--text-muted)]">
+                          {dir.fileCount} file(s) • {new Date(dir.lastScannedAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => removeLinkedFolder(dir.id)}
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-rose-500 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              {linkedFolders.length > 0 && (
+                <button
+                  onClick={() => rescanLinkedFolders(true)}
+                  className="h-8 px-3 rounded-full text-white text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer"
+                  style={{ background: 'var(--accent)' }}
+                >
+                  <RefreshCw className="w-3 h-3" /> {tr('rescanFolders')}
+                </button>
+              )}
+              <button
+                onClick={openWelcome}
+                className="h-8 px-3 rounded-full bg-[var(--bg-subtle)] text-[var(--text-secondary)] text-[11px] font-semibold cursor-pointer"
+              >
+                Folder Welcome Guide
+              </button>
+            </div>
+          </section>
+
+          <section className="p-4 rounded-2xl surface-card space-y-4">
+            <ToggleRow
+              title="Cache Offline Media Copies"
+              desc="Store imported files (<150 MB) inside IndexedDB for offline playback"
+              checked={settings.cacheOfflineCopies}
+              onChange={setCacheOfflineCopies}
+            />
+
+            {storageInfo && (
+              <div className="p-3.5 rounded-2xl bg-[var(--bg-subtle)] space-y-2 text-xs">
+                <div className="flex justify-between text-[var(--text)] font-semibold">
+                  <span>IndexedDB Storage</span>
+                  <span className="tabular-nums">
+                    {formatBytes(storageInfo.usage)} / {formatBytes(storageInfo.quota)}
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-[var(--bg-hover)] overflow-hidden">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.min(100, (storageInfo.usage / Math.max(1, storageInfo.quota)) * 100)}%`,
+                      background: 'var(--accent)',
+                    }}
+                  />
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  {storageInfo.trackCount} tracks • {storageInfo.videoCount} videos • {storageInfo.playlistCount} playlists • {storageInfo.cachedBlobCount} cached files
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={handleExportBackup}
+                className="h-9 px-3.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Export JSON Backup
+              </button>
+              <button
+                onClick={() => backupInputRef.current?.click()}
+                className="h-9 px-3.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" /> Restore Backup
+              </button>
+              <button
+                onClick={async () => {
+                  await removeDuplicates();
+                  refreshStorage();
+                }}
+                className="h-9 px-3.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-xs font-semibold cursor-pointer"
+              >
+                Clean Duplicates
+              </button>
+              <button
+                onClick={async () => {
+                  await clearOfflineBlobCache();
+                  refreshStorage();
+                  notify('Offline media cache cleared (metadata kept).', 'info');
+                }}
+                className="h-9 px-3.5 rounded-full bg-amber-500/15 text-amber-500 text-xs font-semibold cursor-pointer"
+              >
+                Clear Offline Cache
+              </button>
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* ==============================
+          6. ONLINE & STREAMING
+          ============================== */}
+      {section === 'online' && (
+        <>
+          {renderHeader(tr('secOnline'), tr('secOnlineDesc'))}
+
+          <section className="p-4 rounded-2xl surface-card space-y-4">
+            <ToggleRow
+              title="Allow Online Metadata Requests"
+              desc="Keep off for 100% strict offline-only privacy mode"
+              checked={settings.online.allowOnlineMetadata}
+              onChange={(v) => updateOnlineSettings({ allowOnlineMetadata: v })}
+            />
+            <ToggleRow
+              title="Save Stream References to Library"
+              desc="Store bookmarked stream preferences locally in IndexedDB"
+              checked={settings.online.saveStreamsToLibrary}
+              onChange={(v) => updateOnlineSettings({ saveStreamsToLibrary: v })}
+            />
+            <SegmentedRow
+              label="Preferred Stream Quality"
+              value={settings.online.defaultStreamQuality}
+              options={[
+                { id: 'auto', label: 'Auto' },
+                { id: 'high', label: 'High' },
+                { id: 'low', label: 'Data Saver' },
+              ]}
+              onChange={(v) =>
+                updateOnlineSettings({
+                  defaultStreamQuality: v as typeof settings.online.defaultStreamQuality,
+                })
+              }
+            />
+            <label className="block">
+              <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                Default Stream / Radio URL
+              </span>
+              <input
+                value={settings.online.lastStreamUrl}
+                onChange={(e) => updateOnlineSettings({ lastStreamUrl: e.target.value })}
+                placeholder="https://example.com/stream.mp3"
+                className="mt-1.5 w-full h-10 px-3 rounded-xl bg-[var(--bg-subtle)] text-xs text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+              />
+            </label>
+          </section>
+
+          <section className="p-4 rounded-2xl surface-card flex items-start gap-2.5 text-[11.5px] text-[var(--text-secondary)]">
+            <Radio className="w-4 h-4 text-accent mt-0.5 shrink-0" />
+            <span>
+              Aura is designed offline-first with zero ads, zero tracking, and no forced cloud accounts. Online preferences above are saved locally inside your device.
+            </span>
+          </section>
+        </>
+      )}
+
+      {/* ==============================
+          7. APP & INSTALL (PWA)
+          ============================== */}
+      {section === 'pwa' && (
+        <>
+          {renderHeader(tr('secPwa'), tr('secPwaDesc'))}
+
+          <section className="p-4 rounded-2xl surface-card space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <img src="/icons/icon.svg" alt="Aura" className="w-12 h-12 rounded-2xl shadow shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[var(--text)]">
+                    {isInstalled ? tr('appInstalled') : tr('downloadApp')}
+                  </p>
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    {isInstalled
+                      ? 'Standalone display mode active'
+                      : installPrompt
+                        ? 'Native install prompt ready'
+                        : 'Tap Install to open browser steps'}
+                  </p>
+                </div>
+              </div>
+              {!isInstalled && (
+                <button
+                  onClick={triggerInstall}
+                  className="h-9 px-4 rounded-full text-white text-xs font-semibold shrink-0 cursor-pointer"
+                  style={{ background: 'var(--accent)' }}
+                >
+                  {tr('installApp')}
+                </button>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold text-[var(--text)]">Service Worker & App Shell</p>
+                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.1.0</p>
+              </div>
+              <button
+                onClick={handleCheckUpdates}
+                disabled={checkingUpdate}
+                className="h-9 px-3.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-xs font-semibold flex items-center gap-1.5 hover:bg-[var(--bg-hover)] cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+                {tr('checkUpdates')}
+              </button>
+            </div>
+
+            <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text)]">
+                <Globe className="w-4 h-4 text-accent" /> {tr('language')}
+              </div>
+              <div className="flex gap-1.5">
+                <button
+                  onClick={() => setLanguage('en')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                    settings.language === 'en' ? 'text-white' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                  }`}
+                  style={settings.language === 'en' ? { background: 'var(--accent)' } : undefined}
+                >
+                  English
+                </button>
+                <button
+                  onClick={() => setLanguage('ar')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                    settings.language === 'ar' ? 'text-white' : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                  }`}
+                  style={settings.language === 'ar' ? { background: 'var(--accent)' } : undefined}
+                >
+                  العربية (RTL)
+                </button>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* ==============================
+          8. ABOUT & DEVELOPER
+          ============================== */}
+      {section === 'about' && (
+        <>
+          {renderHeader(tr('secAbout'), `v${APP_VERSION}`)}
+
+          <section className="p-5 rounded-3xl surface-card text-center space-y-3">
+            <img src="/icons/icon.svg" alt="Aura" className="w-20 h-20 rounded-[24px] mx-auto shadow-2xl" />
+            <div>
+              <h2 className="text-xl font-extrabold text-[var(--text)]">Aura</h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Music & Video Player PWA • Version {APP_VERSION}
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-accent-soft text-accent text-xs font-bold">
+              {tr('developedBy')}
+            </div>
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed max-w-sm mx-auto">
+              Crafted as a privacy-first, Android-inspired local media player powered by React, TypeScript, Tailwind CSS, IndexedDB, Web Audio API, and Media Session API.
+            </p>
+            <div className="pt-1 flex justify-center gap-2">
+              <button
+                onClick={handleShareAura}
+                className="h-9 px-4 rounded-full text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                style={{ background: 'var(--accent)' }}
+              >
+                <Share2 className="w-3.5 h-3.5" /> {tr('shareApp')}
+              </button>
+            </div>
+          </section>
+
+          <section className="p-4 rounded-2xl surface-card space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold text-[var(--text)]">
+              <ShieldCheck className="w-4 h-4 text-emerald-500" /> Permissions & Privacy
+            </div>
+            <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
+              Aura never uploads your audio or video files anywhere. Folder access uses standard browser APIs (`showDirectoryPicker` / `webkitdirectory`) and stays strictly on your device.
+            </p>
+          </section>
+
+          <section className="p-4 rounded-2xl surface-card flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-rose-500">Danger Zone</p>
+              <p className="text-[11px] text-[var(--text-muted)]">Remove all imported media, playlists & settings</p>
+            </div>
+            <button
+              onClick={async () => {
+                if (!confirmWipe) {
+                  setConfirmWipe(true);
+                  window.setTimeout(() => setConfirmWipe(false), 4000);
+                  return;
+                }
+                await wipeAllData();
+                setConfirmWipe(false);
+                refreshStorage();
+              }}
+              className="h-9 px-3.5 rounded-full bg-rose-500/15 text-rose-500 text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              {confirmWipe ? 'Tap to confirm' : 'Reset All'}
+            </button>
+          </section>
+        </>
+      )}
     </div>
   );
 };
@@ -753,5 +1267,35 @@ const ToggleRow: React.FC<{
         }`}
       />
     </button>
+  </div>
+);
+
+const SegmentedRow: React.FC<{
+  label: string;
+  value: string;
+  options: { id: string; label: string }[];
+  onChange: (id: string) => void;
+}> = ({ label, value, options, onChange }) => (
+  <div>
+    <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">{label}</span>
+    <div className="flex gap-1.5 flex-wrap">
+      {options.map((opt) => {
+        const active = value === opt.id;
+        return (
+          <button
+            key={opt.id}
+            onClick={() => onChange(opt.id)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+              active
+                ? 'text-white'
+                : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+            }`}
+            style={active ? { background: 'var(--accent)' } : undefined}
+          >
+            {opt.label}
+          </button>
+        );
+      })}
+    </div>
   </div>
 );

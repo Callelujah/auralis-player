@@ -12,9 +12,9 @@ export const InstallGuideModal: React.FC = () => {
       <div className="w-full max-w-md glass rounded-t-3xl sm:rounded-3xl p-5 space-y-4 animate-sheet-up">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <img src="/icons/icon.svg" alt="Auralis" className="w-10 h-10 rounded-xl shadow" />
+            <img src="/icons/icon.svg" alt="Aura" className="w-10 h-10 rounded-xl shadow" />
             <div>
-              <h2 className="text-base font-bold text-[var(--text)]">Install Auralis App</h2>
+              <h2 className="text-base font-bold text-[var(--text)]">Install Aura App</h2>
               <p className="text-[11px] text-[var(--text-secondary)]">
                 Launch fullscreen & play local media offline
               </p>
@@ -62,7 +62,7 @@ export const InstallGuideModal: React.FC = () => {
             <Monitor className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
             <div className="text-xs leading-relaxed text-[var(--text-secondary)]">
               <p className="font-bold text-[var(--text)] mb-0.5">Desktop (Chrome / Edge)</p>
-              Click the <strong>Install icon</strong> on the right side of the address bar, or open menu <strong>(⋮)</strong> → <strong>&ldquo;Install Auralis&rdquo;</strong>.
+              Click the <strong>Install icon</strong> on the right side of the address bar, or open menu <strong>(⋮)</strong> → <strong>&ldquo;Install Aura&rdquo;</strong>.
             </div>
           </div>
         </div>

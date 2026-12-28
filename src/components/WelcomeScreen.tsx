@@ -60,7 +60,7 @@ export const WelcomeScreen: React.FC = () => {
       <div className="max-w-md mx-auto w-full text-center space-y-6">
         <img
           src="/icons/icon.svg"
-          alt="Auralis"
+          alt="Aura"
           className="w-20 h-20 rounded-[24px] mx-auto shadow-2xl"
         />
 
@@ -69,7 +69,7 @@ export const WelcomeScreen: React.FC = () => {
             {tr('welcomeTitle')}
           </h1>
           <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-            {tr('welcomeSubtitle')}. Grant access to your Music or Videos folder once so Auralis can scan, organize, and automatically keep your library ready.
+            {tr('welcomeSubtitle')}. Grant access to your Music or Videos folder once so Aura can scan, organize, and automatically keep your library ready.
           </p>
         </div>
 
@@ -93,7 +93,7 @@ export const WelcomeScreen: React.FC = () => {
         <div className="p-3.5 rounded-2xl bg-[var(--bg-subtle)] text-left flex items-start gap-2.5">
           <ShieldCheck className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
           <p className="text-[11.5px] leading-relaxed text-[var(--text-secondary)]">
-            <strong className="text-[var(--text)]">Private & Browser-Safe:</strong> Web apps cannot silently read your entire Android storage. Auralis only scans the folder you choose and remembers it when your browser supports persistent folder handles.
+            <strong className="text-[var(--text)]">Private & Browser-Safe:</strong> Web apps cannot silently read your entire Android storage. Aura only scans the folder you choose and remembers it when your browser supports persistent folder handles.
           </p>
         </div>
       </div>
@@ -147,6 +147,9 @@ export const WelcomeScreen: React.FC = () => {
             )}
           </>
         )}
+        <p className="text-center text-[10.5px] text-[var(--text-muted)] pt-2">
+          {tr('developedBy')}
+        </p>
       </div>
     </div>
   );

@@ -284,6 +284,8 @@ export async function loadSettings(): Promise<AppSettings> {
       appearance: { ...DEFAULT_SETTINGS.appearance, ...(saved.appearance || {}) },
       audio: { ...DEFAULT_SETTINGS.audio, ...(saved.audio || {}) },
       video: { ...DEFAULT_SETTINGS.video, ...(saved.video || {}) },
+      lyrics: { ...DEFAULT_SETTINGS.lyrics, ...(saved.lyrics || {}) },
+      online: { ...DEFAULT_SETTINGS.online, ...(saved.online || {}) },
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -377,8 +379,8 @@ export async function clearAllData(): Promise<void> {
 
 // --- Backup & Restore ---
 export interface BackupPayload {
-  app: 'Auralis';
-  version: 1;
+  app: 'Aura' | 'Auralis';
+  version: number;
   exportedAt: number;
   settings: AppSettings;
   playlists: Playlist[];
@@ -394,8 +396,8 @@ export async function exportBackup(): Promise<BackupPayload> {
     getAllVideos(),
   ]);
   return {
-    app: 'Auralis',
-    version: 1,
+    app: 'Aura',
+    version: 2,
     exportedAt: Date.now(),
     settings,
     playlists,
@@ -405,8 +407,8 @@ export async function exportBackup(): Promise<BackupPayload> {
 }
 
 export async function importBackup(payload: BackupPayload): Promise<{ playlistsRestored: number; tracksUpdated: number }> {
-  if (!payload || payload.app !== 'Auralis') {
-    throw new Error('Invalid Auralis backup file.');
+  if (!payload || (payload.app !== 'Aura' && payload.app !== 'Auralis')) {
+    throw new Error('Invalid Aura backup file.');
   }
   if (payload.settings) {
     await saveSettings(payload.settings);

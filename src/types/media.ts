@@ -1,5 +1,25 @@
 export type ThemeMode = 'dark' | 'light' | 'auto' | 'amoled';
 
+export type ThemePresetId =
+  | 'neon-pulse'
+  | 'frosted-glass'
+  | 'obsidian-gold'
+  | 'aurora-mesh'
+  | 'nordic-paper'
+  | 'cyber-sunset';
+
+export interface ThemePresetMeta {
+  id: ThemePresetId;
+  name: string;
+  desc: string;
+  isLight: boolean;
+  bgHex: string;
+  cardHex: string;
+  accentHex: string;
+  accent2Hex: string;
+  accent3Hex: string;
+}
+
 export type BackgroundStyle = 'solid' | 'gradient' | 'blur' | 'aurora';
 
 export type PlayerStyle =
@@ -140,6 +160,7 @@ export interface VideoSettings {
 
 export interface AppearanceSettings {
   theme: ThemeMode;
+  themePreset: ThemePresetId;
   accentColor: string;
   dynamicArtworkColors: boolean;
   backgroundStyle: BackgroundStyle;
@@ -150,10 +171,26 @@ export interface AppearanceSettings {
   fontSize: FontSizeOption;
 }
 
+export interface LyricsSettings {
+  autoFetchLRCLIB: boolean;
+  translationEnabled: boolean;
+  translationTarget: 'ar' | 'en' | 'fr' | 'es' | 'off';
+  lineSize: 'sm' | 'md' | 'lg';
+}
+
+export interface OnlineSettings {
+  allowOnlineMetadata: boolean;
+  defaultStreamQuality: 'auto' | 'high' | 'low';
+  saveStreamsToLibrary: boolean;
+  lastStreamUrl: string;
+}
+
 export interface AppSettings {
   appearance: AppearanceSettings;
   audio: AudioSettings;
   video: VideoSettings;
+  lyrics: LyricsSettings;
+  online: OnlineSettings;
   language: AppLanguage;
   cacheOfflineCopies: boolean;
 }

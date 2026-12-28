@@ -1,4 +1,76 @@
-import type { AppSettings, EqualizerPreset, PlayerStyle, Playlist } from '../types/media';
+import type { AppSettings, EqualizerPreset, PlayerStyle, Playlist, ThemePresetMeta } from '../types/media';
+
+export const APP_VERSION = '2.1.0';
+export const DEVELOPER_NAME = 'Mohannad Gamal';
+
+export const THEME_PRESETS: ThemePresetMeta[] = [
+  {
+    id: 'neon-pulse',
+    name: 'Neon Pulse',
+    desc: 'Deep midnight canvas with pink-to-blue neon glow',
+    isLight: false,
+    bgHex: '#090B12',
+    cardHex: '#121626',
+    accentHex: '#FF3A98',
+    accent2Hex: '#2298FF',
+    accent3Hex: '#A855F7',
+  },
+  {
+    id: 'frosted-glass',
+    name: 'Frosted Glass',
+    desc: 'Translucent slate & ice surfaces with crisp blur',
+    isLight: false,
+    bgHex: '#0F172A',
+    cardHex: 'rgba(30, 41, 59, 0.72)',
+    accentHex: '#38BDF8',
+    accent2Hex: '#818CF8',
+    accent3Hex: '#E2E8F0',
+  },
+  {
+    id: 'obsidian-gold',
+    name: 'Obsidian Gold',
+    desc: 'Pitch charcoal luxury with warm champagne accents',
+    isLight: false,
+    bgHex: '#0B0A08',
+    cardHex: '#17140F',
+    accentHex: '#E5B567',
+    accent2Hex: '#F59E0B',
+    accent3Hex: '#A16207',
+  },
+  {
+    id: 'aurora-mesh',
+    name: 'Aurora Mesh',
+    desc: 'Moody indigo-emerald ambient mesh & fluid pills',
+    isLight: false,
+    bgHex: '#071117',
+    cardHex: '#0F1F28',
+    accentHex: '#10B981',
+    accent2Hex: '#8B5CF6',
+    accent3Hex: '#06B6D4',
+  },
+  {
+    id: 'nordic-paper',
+    name: 'Nordic Paper',
+    desc: 'Warm off-white editorial light theme with indigo ink',
+    isLight: true,
+    bgHex: '#F7F4EE',
+    cardHex: '#FFFFFF',
+    accentHex: '#4F46E5',
+    accent2Hex: '#0F172A',
+    accent3Hex: '#64748B',
+  },
+  {
+    id: 'cyber-sunset',
+    name: 'Cyber Sunset',
+    desc: 'Deep dusk plum graphite with coral-violet-amber',
+    isLight: false,
+    bgHex: '#140B1A',
+    cardHex: '#21122C',
+    accentHex: '#FF6B6B',
+    accent2Hex: '#A855F7',
+    accent3Hex: '#F59E0B',
+  },
+];
 
 export const EQ_FREQUENCIES = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
 
@@ -16,18 +88,18 @@ export const EQ_PRESETS: EqualizerPreset[] = [
 ];
 
 export const ACCENT_PRESETS = [
+  { id: 'neon-pink', name: 'Neon Pink', hex: '#FF3A98' },
+  { id: 'electric-blue', name: 'Electric Blue', hex: '#2298FF' },
   { id: 'coral', name: 'Sunset Coral', hex: '#FF6A3D' },
-  { id: 'ocean', name: 'Ocean Cyan', hex: '#0EA5E9' },
+  { id: 'gold', name: 'Champagne Gold', hex: '#E5B567' },
   { id: 'iris', name: 'Iris Violet', hex: '#8B5CF6' },
   { id: 'emerald', name: 'Emerald', hex: '#10B981' },
   { id: 'rose', name: 'Velvet Rose', hex: '#F43F5E' },
-  { id: 'amber', name: 'Warm Amber', hex: '#F59E0B' },
-  { id: 'indigo', name: 'Electric Indigo', hex: '#6366F1' },
-  { id: 'teal', name: 'Arctic Teal', hex: '#14B8A6' },
+  { id: 'indigo', name: 'Electric Indigo', hex: '#4F46E5' },
 ];
 
 export const PLAYER_STYLES: { id: PlayerStyle; name: string; desc: string }[] = [
-  { id: 'xiaomi', name: 'Auralis Signature', desc: 'Xiaomi-inspired frosted glow & refined pill controls' },
+  { id: 'xiaomi', name: 'Aura Signature', desc: 'Xiaomi-inspired frosted glow & refined pill controls' },
   { id: 'minimalist', name: 'Minimalist', desc: 'Clean editorial layout with crisp negative space' },
   { id: 'large-art', name: 'Large Artwork', desc: 'Edge-to-edge album cover & floating thumb deck' },
   { id: 'gradient', name: 'Modern Gradient', desc: 'Rich dynamic mesh aura extracted from artwork' },
@@ -38,7 +110,8 @@ export const PLAYER_STYLES: { id: PlayerStyle; name: string; desc: string }[] = 
 export const DEFAULT_SETTINGS: AppSettings = {
   appearance: {
     theme: 'dark',
-    accentColor: '#FF6A3D',
+    themePreset: 'neon-pulse',
+    accentColor: '#FF3A98',
     dynamicArtworkColors: true,
     backgroundStyle: 'gradient',
     playerStyle: 'xiaomi',
@@ -72,6 +145,18 @@ export const DEFAULT_SETTINGS: AppSettings = {
     autoLandscape: true,
     doubleTapSeconds: 10,
     subtitleFontSize: 'md',
+  },
+  lyrics: {
+    autoFetchLRCLIB: false,
+    translationEnabled: false,
+    translationTarget: 'ar',
+    lineSize: 'md',
+  },
+  online: {
+    allowOnlineMetadata: false,
+    defaultStreamQuality: 'auto',
+    saveStreamsToLibrary: false,
+    lastStreamUrl: '',
   },
   language: 'en',
   cacheOfflineCopies: true,

@@ -58,8 +58,8 @@ export const PlaylistsPage: React.FC = () => {
 
   const handleExport = (pl: Playlist) => {
     const data = {
-      app: 'AuralisPlaylist',
-      version: 1,
+      app: 'AuraPlaylist',
+      version: 2,
       name: pl.name,
       description: pl.description,
       tracks: pl.trackIds
@@ -71,7 +71,7 @@ export const PlaylistsPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${pl.name.replace(/[^\w\-]+/g, '_')}.auralis.json`;
+    a.download = `${pl.name.replace(/[^\w\-]+/g, '_')}.aura.json`;
     a.click();
     URL.revokeObjectURL(url);
     notify(`Exported "${pl.name}"`, 'success');

@@ -1,9 +1,9 @@
 {
-  "name": "auralis-player",
+  "name": "aura-player",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.1.0",
   "type": "module",
-  "description": "Auralis — Premium Music & Video Player Progressive Web App",
+  "description": "Aura — Premium Music & Video Player PWA by Mohannad Gamal",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
