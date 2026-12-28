@@ -88,6 +88,8 @@ interface AppContextValue {
   setActiveTab: (tab: NavTab) => void;
   musicSubTabHint: 'songs' | 'albums' | 'artists' | 'folders' | 'genres' | 'duplicates';
   setMusicSubTabHint: (tab: 'songs' | 'albums' | 'artists' | 'folders' | 'genres' | 'duplicates') => void;
+  playlistSelectHint: string | null;
+  setPlaylistSelectHint: (id: string | null) => void;
   linkedFolders: SavedDirectoryRecord[];
   foldersNeedingPermission: string[];
   welcomeOpen: boolean;
@@ -147,6 +149,7 @@ interface AppContextValue {
   cycleRepeat: () => void;
   setPlaybackSpeed: (rate: number) => void;
   addToQueue: (track: MediaTrack) => void;
+  playNextInQueue: (track: MediaTrack) => void;
   removeFromQueue: (trackId: string) => void;
   moveInQueue: (fromIdx: number, toIdx: number) => void;
   clearQueue: () => void;
@@ -221,6 +224,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [customPlaylists, setCustomPlaylists] = useState<Playlist[]>([]);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [musicSubTabHint, setMusicSubTabHint] = useState<'songs' | 'albums' | 'artists' | 'folders' | 'genres' | 'duplicates'>('songs');
+  const [playlistSelectHint, setPlaylistSelectHint] = useState<string | null>(null);
   const [linkedFolders, setLinkedFolders] = useState<SavedDirectoryRecord[]>([]);
   const [foldersNeedingPermission, setFoldersNeedingPermission] = useState<string[]>([]);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
@@ -1133,6 +1137,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setActiveTab,
     musicSubTabHint,
     setMusicSubTabHint,
+    playlistSelectHint,
+    setPlaylistSelectHint,
     linkedFolders,
     foldersNeedingPermission,
     welcomeOpen,
@@ -1195,6 +1201,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToQueue: (track) => {
       setQueueIds((prev) => (prev.includes(track.id) ? prev : [...prev, track.id]));
       notify(`Queued "${track.title}"`, 'info');
+    },
+    playNextInQueue: (track) => {
+      setQueueIds((prev) => {
+        const filtered = prev.filter((id) => id !== track.id);
+        const curIdx = currentTrackId ? filtered.indexOf(currentTrackId) : -1;
+        if (curIdx >= 0) {
+          const next = [...filtered];
+          next.splice(curIdx + 1, 0, track.id);
+          return next;
+        }
+        return [track.id, ...filtered];
+      });
+      notify(`Playing "${track.title}" next`, 'success');
     },
     removeFromQueue: (trackId) => setQueueIds((prev) => prev.filter((id) => id !== trackId)),
     moveInQueue: (fromIdx, toIdx) => {

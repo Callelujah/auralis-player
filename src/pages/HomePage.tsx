@@ -1,68 +1,112 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  ChevronRight,
+  ArrowUpDown,
   Clock,
-  Compass,
   Disc3,
   Download,
   Film,
-  Folder,
   FolderPlus,
   FolderSync,
   Heart,
-  ListMusic,
+  ListChecks,
+  Mic,
   Music2,
   Play,
   Search,
+  Settings,
   Sliders,
-  Sparkles,
+  SlidersHorizontal,
   User,
   WifiOff,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { Artwork } from '../components/Artwork';
 import { TrackRow } from '../components/TrackRow';
+import { formatBytes, formatDuration } from '../services/formatSupport';
+
+type HomeTab = 'songs' | 'videos' | 'artists' | 'albums';
+type SortKey = 'dateAdded' | 'title' | 'artist' | 'album' | 'duration' | 'fileSize';
 
 export const HomePage: React.FC = () => {
   const {
     tracks,
     videos,
-    allPlaylists,
-    currentTrack,
-    isPlaying,
     playTrack,
-    togglePlay,
-    setPlayerOpen,
+    openVideo,
     setActiveTab,
     setMusicSubTabHint,
+    setPlaylistSelectHint,
     openImportModal,
     setSearchModalOpen,
     setEqModalOpen,
+    toggleShuffle,
     isInstalled,
+    installPrompt,
     triggerInstall,
     isOnline,
+    linkedFolders,
     foldersNeedingPermission,
     rescanLinkedFolders,
-    settings,
+    notify,
     tr,
   } = useApp();
 
-  const recentPlayed = useMemo(
-    () => [...tracks].filter((t) => t.lastPlayed).sort((a, b) => (b.lastPlayed || 0) - (a.lastPlayed || 0)).slice(0, 12),
-    [tracks]
-  );
-  const recentAdded = useMemo(
-    () => [...tracks].sort((a, b) => b.dateAdded - a.dateAdded).slice(0, 12),
-    [tracks]
-  );
-  const favoriteSongs = useMemo(() => tracks.filter((t) => t.favorite).slice(0, 8), [tracks]);
-  const opusLosslessCount = useMemo(
-    () => tracks.filter((t) => ['opus', 'flac', 'wav', 'alac', 'aiff'].includes(t.extension.toLowerCase())).length,
-    [tracks]
-  );
+  const [homeTab, setHomeTab] = useState<HomeTab>('songs');
+  const [sortBy, setSortBy] = useState<SortKey>('dateAdded');
+  const [sortAsc, setSortAsc] = useState(false);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+
+  const sortedTracks = useMemo(() => {
+    const list = [...tracks];
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === 'title') cmp = a.title.localeCompare(b.title);
+      else if (sortBy === 'artist') cmp = a.artist.localeCompare(b.artist);
+      else if (sortBy === 'album') cmp = a.album.localeCompare(b.album);
+      else if (sortBy === 'duration') cmp = a.duration - b.duration;
+      else if (sortBy === 'fileSize') cmp = a.fileSize - b.fileSize;
+      else cmp = a.dateAdded - b.dateAdded;
+      return sortAsc ? cmp : -cmp;
+    });
+    return list;
+  }, [tracks, sortBy, sortAsc]);
+
+  const visibleVideos = useMemo(() => videos.filter((v) => !v.hidden), [videos]);
+
+  const artists = useMemo(() => {
+    const map = new Map<
+      string,
+      { name: string; artwork?: string; colors?: [string, string, string]; tracks: typeof tracks }
+    >();
+    for (const t of tracks) {
+      const existing = map.get(t.artist);
+      if (existing) {
+        existing.tracks.push(t);
+        if (!existing.artwork && t.artwork) existing.artwork = t.artwork;
+      } else {
+        map.set(t.artist, {
+          name: t.artist,
+          artwork: t.artwork,
+          colors: t.dominantColors,
+          tracks: [t],
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [tracks]);
 
   const albums = useMemo(() => {
-    const map = new Map<string, { name: string; artist: string; artwork?: string; colors?: [string, string, string]; tracks: typeof tracks }>();
+    const map = new Map<
+      string,
+      {
+        name: string;
+        artist: string;
+        artwork?: string;
+        colors?: [string, string, string];
+        tracks: typeof tracks;
+      }
+    >();
     for (const t of tracks) {
       const key = `${t.album}::${t.artist}`;
       const existing = map.get(key);
@@ -70,420 +114,555 @@ export const HomePage: React.FC = () => {
         existing.tracks.push(t);
         if (!existing.artwork && t.artwork) existing.artwork = t.artwork;
       } else {
-        map.set(key, { name: t.album, artist: t.artist, artwork: t.artwork, colors: t.dominantColors, tracks: [t] });
+        map.set(key, {
+          name: t.album,
+          artist: t.artist,
+          artwork: t.artwork,
+          colors: t.dominantColors,
+          tracks: [t],
+        });
       }
     }
-    return Array.from(map.values()).slice(0, 10);
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
   }, [tracks]);
 
-  const artists = useMemo(() => {
-    const map = new Map<string, { name: string; artwork?: string; colors?: [string, string, string]; tracks: typeof tracks }>();
-    for (const t of tracks) {
-      const existing = map.get(t.artist);
-      if (existing) {
-        existing.tracks.push(t);
-        if (!existing.artwork && t.artwork) existing.artwork = t.artwork;
-      } else {
-        map.set(t.artist, { name: t.artist, artwork: t.artwork, colors: t.dominantColors, tracks: [t] });
-      }
+  const hasRecentlyPlayed = useMemo(() => tracks.some((t) => Boolean(t.lastPlayed)), [tracks]);
+
+  const handleShuffleAll = () => {
+    if (sortedTracks.length === 0) {
+      openImportModal('audio');
+      return;
     }
-    return Array.from(map.values()).slice(0, 10);
-  }, [tracks]);
-
-  const jumpToMusic = (subTab: 'songs' | 'albums' | 'artists' | 'folders' | 'genres') => {
-    setMusicSubTabHint(subTab);
-    setActiveTab('music');
+    toggleShuffle();
+    const randomTrack = sortedTracks[Math.floor(Math.random() * sortedTracks.length)];
+    playTrack(randomTrack, sortedTracks, false);
   };
 
-  const quickShortcuts = [
-    { id: 'songs', label: tr('songs'), count: tracks.length, icon: Music2, color: '#FF6A3D', onClick: () => jumpToMusic('songs') },
-    { id: 'favorites', label: tr('favorites'), count: tracks.filter((t) => t.favorite).length, icon: Heart, color: '#F43F5E', onClick: () => setActiveTab('playlists') },
-    { id: 'recent', label: 'Recent', count: recentPlayed.length, icon: Clock, color: '#0EA5E9', onClick: () => jumpToMusic('songs') },
-    { id: 'playlists', label: tr('playlists'), count: allPlaylists.length, icon: ListMusic, color: '#8B5CF6', onClick: () => setActiveTab('playlists') },
-    { id: 'albums', label: tr('albums'), count: albums.length, icon: Disc3, color: '#10B981', onClick: () => jumpToMusic('albums') },
-    { id: 'artists', label: tr('artists'), count: artists.length, icon: User, color: '#F59E0B', onClick: () => jumpToMusic('artists') },
-    { id: 'folders', label: tr('folders'), count: new Set(tracks.map((t) => t.folderPath)).size, icon: Folder, color: '#14B8A6', onClick: () => jumpToMusic('folders') },
-    { id: 'videos', label: tr('videos'), count: videos.filter((v) => !v.hidden).length, icon: Film, color: '#6366F1', onClick: () => setActiveTab('videos') },
+  const handleSortPick = (key: SortKey) => {
+    if (sortBy === key) {
+      setSortAsc((prev) => !prev);
+    } else {
+      setSortBy(key);
+      setSortAsc(key === 'title' || key === 'artist' || key === 'album');
+    }
+    setSortMenuOpen(false);
+  };
+
+  const handleVoiceOrSearch = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const w = window as unknown as {
+      SpeechRecognition?: new () => {
+        lang: string;
+        start: () => void;
+        onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+      };
+      webkitSpeechRecognition?: new () => {
+        lang: string;
+        start: () => void;
+        onresult: (ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onerror: () => void;
+      };
+    };
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SR) {
+      setSearchModalOpen(true);
+      return;
+    }
+    try {
+      const rec = new SR();
+      rec.lang = document.documentElement.lang === 'ar' ? 'ar-SA' : 'en-US';
+      notify('Listening…', 'info');
+      rec.onresult = () => {
+        setSearchModalOpen(true);
+      };
+      rec.onerror = () => setSearchModalOpen(true);
+      rec.start();
+    } catch {
+      setSearchModalOpen(true);
+    }
+  };
+
+  const openFavourites = () => {
+    setPlaylistSelectHint('smart-favorites');
+    setActiveTab('playlists');
+  };
+
+  const openPlaylists = () => {
+    setPlaylistSelectHint(null);
+    setActiveTab('playlists');
+  };
+
+  const openRecent = () => {
+    setPlaylistSelectHint(hasRecentlyPlayed ? 'smart-recent-played' : 'smart-recent-added');
+    setActiveTab('playlists');
+  };
+
+  const tabs: { id: HomeTab; label: string }[] = [
+    { id: 'songs', label: tr('songs') },
+    { id: 'videos', label: tr('videos') },
+    { id: 'artists', label: tr('artists') },
+    { id: 'albums', label: tr('albums') },
   ];
 
-  const hasMedia = tracks.length > 0 || videos.length > 0;
+  const sortOptions: { id: SortKey; label: string }[] = [
+    { id: 'dateAdded', label: 'Date added' },
+    { id: 'title', label: 'Title' },
+    { id: 'artist', label: 'Artist' },
+    { id: 'album', label: 'Album' },
+    { id: 'duration', label: 'Duration' },
+    { id: 'fileSize', label: 'File size' },
+  ];
 
   return (
-    <div className="px-4 max-w-2xl mx-auto space-y-5 pb-4">
-      {/* Android-Style Top App Bar */}
+    <div className="px-4 max-w-2xl mx-auto space-y-4 pb-6">
+      {/* 1. Top Search & Quick Controls Bar */}
       <header
-        className="flex items-center justify-between gap-2 pb-1"
+        className="relative flex items-center gap-2"
         style={{ paddingTop: 'max(14px, var(--safe-top))' }}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <img src="/icons/icon.svg" alt="Aura" className="w-7 h-7 rounded-lg shrink-0" />
-          <h1 className="text-[22px] font-bold tracking-tight text-[var(--text)] leading-none">
-            {tr('listenNow')}
-          </h1>
-          {!isOnline && (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-500 text-[9.5px] font-semibold">
-              <WifiOff className="w-2.5 h-2.5" /> Offline
-            </span>
+        <div className="relative shrink-0">
+          <button
+            onClick={() => setQuickMenuOpen((v) => !v)}
+            aria-label="Quick controls"
+            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+          >
+            <SlidersHorizontal className="w-[20px] h-[20px]" strokeWidth={2} />
+            {!isInstalled && installPrompt && (
+              <span
+                className="w-2 h-2 rounded-full absolute top-2 end-2"
+                style={{ background: 'var(--accent)' }}
+              />
+            )}
+          </button>
+
+          {quickMenuOpen && (
+            <>
+              <div className="fixed inset-0 z-40" onClick={() => setQuickMenuOpen(false)} />
+              <div className="absolute start-0 top-11 z-50 w-56 glass rounded-2xl shadow-[var(--shadow-float)] py-1.5 animate-fade-in">
+                <button
+                  onClick={() => {
+                    setQuickMenuOpen(false);
+                    openImportModal('auto');
+                  }}
+                  className="w-full px-3.5 py-2.5 text-start text-xs font-medium flex items-center gap-2.5 text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  <FolderPlus className="w-4 h-4 text-accent" /> {tr('importMedia')}
+                </button>
+                {linkedFolders.length > 0 && (
+                  <button
+                    onClick={() => {
+                      setQuickMenuOpen(false);
+                      rescanLinkedFolders(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-start text-xs font-medium flex items-center gap-2.5 text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  >
+                    <FolderSync className="w-4 h-4 text-amber-500" /> {tr('rescanFolders')}
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    setQuickMenuOpen(false);
+                    setEqModalOpen(true);
+                  }}
+                  className="w-full px-3.5 py-2.5 text-start text-xs font-medium flex items-center gap-2.5 text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  <Sliders className="w-4 h-4 text-emerald-500" /> {tr('equalizer')}
+                </button>
+                {!isInstalled && (
+                  <button
+                    onClick={() => {
+                      setQuickMenuOpen(false);
+                      triggerInstall();
+                    }}
+                    className="w-full px-3.5 py-2.5 text-start text-xs font-semibold flex items-center gap-2.5 text-accent hover:bg-accent-soft cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" /> {tr('downloadApp')}
+                  </button>
+                )}
+                <div className="my-1 border-t border-[var(--border)]" />
+                <button
+                  onClick={() => {
+                    setQuickMenuOpen(false);
+                    setActiveTab('settings');
+                  }}
+                  className="w-full px-3.5 py-2.5 text-start text-xs font-medium flex items-center gap-2.5 text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  <Settings className="w-4 h-4 text-[var(--text-secondary)]" /> {tr('settings')}
+                </button>
+              </div>
+            </>
           )}
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
+        {/* Full-width Rounded Pill Search Bar */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setSearchModalOpen(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') setSearchModalOpen(true);
+          }}
+          className="flex-1 min-w-0 h-[42px] px-3.5 rounded-full bg-[var(--bg-subtle)] border border-[var(--border)] flex items-center gap-2.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+        >
+          <Search className="w-4 h-4 shrink-0" />
+          <span className="flex-1 truncate text-[13px]">{tr('searchHomePlaceholder')}</span>
+          {!isOnline && <WifiOff className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+          <span className="w-px h-4 bg-[var(--border-strong)] shrink-0" />
           <button
-            onClick={() => setSearchModalOpen(true)}
-            aria-label="Search"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-hover)] cursor-pointer"
+            type="button"
+            onClick={handleVoiceOrSearch}
+            aria-label="Voice search"
+            className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] shrink-0 cursor-pointer"
           >
-            <Search className="w-[19px] h-[19px]" strokeWidth={2} />
+            <Mic className="w-4 h-4" />
           </button>
-          <button
-            onClick={() => openImportModal('auto')}
-            aria-label="Import media"
-            title={tr('importMedia')}
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <FolderPlus className="w-[19px] h-[19px]" strokeWidth={2} />
-          </button>
-          {!isInstalled && (
-            <button
-              onClick={triggerInstall}
-              aria-label="Install app"
-              title={tr('downloadApp')}
-              className="w-10 h-10 rounded-full flex items-center justify-center text-accent hover:bg-accent-soft cursor-pointer"
-            >
-              <Download className="w-[19px] h-[19px]" strokeWidth={2.2} />
-            </button>
-          )}
         </div>
+
+        {/* Subtle permanent Install App button (uncluttered) */}
+        {!isInstalled && (
+          <button
+            onClick={triggerInstall}
+            aria-label={tr('downloadApp')}
+            title={tr('downloadApp')}
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-accent hover:bg-accent-soft transition-colors shrink-0 cursor-pointer"
+          >
+            <Download className="w-[18px] h-[18px]" strokeWidth={2} />
+          </button>
+        )}
       </header>
 
-      {/* Search Pill Trigger (Xiaomi Music style) */}
-      <button
-        onClick={() => setSearchModalOpen(true)}
-        className="w-full h-10 px-3.5 rounded-full bg-[var(--bg-subtle)] flex items-center gap-2.5 text-left text-[13px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-      >
-        <Search className="w-4 h-4 shrink-0" />
-        <span className="truncate">{tr('searchPlaceholder')}</span>
-      </button>
-
-      {/* Reconnect Linked Folder Banner (when saved folder handle needs re-permission) */}
+      {/* Reconnect Linked Folder Strip (only when browser needs re-permission) */}
       {foldersNeedingPermission.length > 0 && (
         <button
           onClick={() => rescanLinkedFolders(true)}
-          className="w-full px-3.5 py-2.5 rounded-2xl bg-accent-soft border border-[rgba(var(--accent-rgb),0.25)] flex items-center justify-between gap-3 text-left cursor-pointer"
+          className="w-full px-3.5 py-2.5 rounded-2xl bg-accent-soft border border-[rgba(var(--accent-rgb),0.25)] flex items-center justify-between gap-2 text-start cursor-pointer"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <span className="flex items-center gap-2 text-xs font-medium text-[var(--text)] truncate">
             <FolderSync className="w-4 h-4 text-accent shrink-0" />
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[var(--text)] truncate">
-                Tap to refresh linked folder(s)
-              </p>
-              <p className="text-[10.5px] text-[var(--text-secondary)]">
-                Browser asks permission once per session to auto-sync new files
-              </p>
-            </div>
-          </div>
+            Tap to sync linked folder(s)
+          </span>
           <span className="text-[11px] font-bold text-accent shrink-0">Sync</span>
         </button>
       )}
 
-      {/* Compact Empty State Strip (never an oversized website hero) */}
-      {!hasMedia && (
-        <div className="px-4 py-3.5 rounded-2xl surface-card flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
-              <Music2 className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[13px] font-bold text-[var(--text)] truncate">No local media yet</p>
-              <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                Grant folder access for OPUS, MP3, FLAC, MP4 & more
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => openImportModal('auto')}
-            className="h-8 px-3.5 rounded-full text-white text-[11.5px] font-semibold shrink-0 active:scale-95 transition-transform cursor-pointer"
-            style={{ background: 'var(--accent)' }}
-          >
-            {tr('importMedia')}
-          </button>
-        </div>
-      )}
-
-      {/* Compact Now Playing Strip */}
-      {currentTrack && (
+      {/* 2. 3 Gradient Shortcut Cards Row */}
+      <section className="grid grid-cols-3 gap-2.5">
         <button
-          onClick={() => setPlayerOpen(true)}
-          className="w-full p-2.5 rounded-2xl surface-card flex items-center gap-3 text-left hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+          onClick={openFavourites}
+          className="h-[88px] p-3 rounded-[18px] flex flex-col justify-between text-start text-white shadow-md active:scale-[0.97] transition-transform cursor-pointer relative overflow-hidden"
+          style={{
+            background:
+              'linear-gradient(145deg, #D94F7B 0%, #9E2F54 52%, #4B1D31 100%)',
+          }}
         >
-          <Artwork
-            src={currentTrack.artwork}
-            alt={currentTrack.title}
-            colors={currentTrack.dominantColors}
-            shape="rounded"
-            size="sm"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-accent">
-              {isPlaying ? 'Playing now' : 'Paused'}
-            </p>
-            <p className="text-[13.5px] font-semibold text-[var(--text)] truncate">
-              {currentTrack.title}
-            </p>
-            <p className="text-[11.5px] text-[var(--text-secondary)] truncate">
-              {currentTrack.artist} • {currentTrack.extension.toUpperCase()}
-            </p>
-          </div>
-          <span
-            onClick={(e) => {
-              e.stopPropagation();
-              togglePlay();
-            }}
-            className="w-9 h-9 rounded-full flex items-center justify-center text-white shrink-0"
-            style={{ background: 'var(--accent)' }}
-          >
-            {isPlaying ? (
-              <span className="inline-flex items-end gap-[2px] h-3.5">
-                {[0, 0.2, 0.4].map((d, i) => (
-                  <span
-                    key={i}
-                    className="w-[2.5px] h-full rounded-full bg-white animate-eq-bar"
-                    style={{ animationDelay: `${d}s` }}
-                  />
-                ))}
-              </span>
-            ) : (
-              <Play className="w-4 h-4 fill-white ml-0.5" />
-            )}
+          <span className="w-7 h-7 rounded-full bg-white text-[#9E2F54] flex items-center justify-center shadow-sm">
+            <Heart className="w-4 h-4 fill-current" />
+          </span>
+          <span className="text-[12.5px] font-semibold tracking-tight leading-none truncate w-full">
+            {tr('favouritesShort')}
           </span>
         </button>
-      )}
 
-      {/* Xiaomi Music Style 4×2 Library Shortcut Grid */}
-      <section className="grid grid-cols-4 gap-y-3 gap-x-2 py-1">
-        {quickShortcuts.map((item) => {
-          const Icon = item.icon;
+        <button
+          onClick={openPlaylists}
+          className="h-[88px] p-3 rounded-[18px] flex flex-col justify-between text-start text-white shadow-md active:scale-[0.97] transition-transform cursor-pointer relative overflow-hidden"
+          style={{
+            background:
+              'linear-gradient(145deg, #4B9EB1 0%, #275A6A 54%, #152D37 100%)',
+          }}
+        >
+          <span className="w-7 h-7 rounded-full bg-white text-[#1E4F5E] flex items-center justify-center shadow-sm">
+            <Disc3 className="w-4 h-4" strokeWidth={2.3} />
+          </span>
+          <span className="text-[12.5px] font-semibold tracking-tight leading-none truncate w-full">
+            {tr('playlists')}
+          </span>
+        </button>
+
+        <button
+          onClick={openRecent}
+          className="h-[88px] p-3 rounded-[18px] flex flex-col justify-between text-start text-white shadow-md active:scale-[0.97] transition-transform cursor-pointer relative overflow-hidden"
+          style={{
+            background:
+              'linear-gradient(145deg, #8B76F6 0%, #5B42B9 52%, #2B2064 100%)',
+          }}
+        >
+          <span className="w-7 h-7 rounded-full bg-white text-[#4A32A3] flex items-center justify-center shadow-sm">
+            <Clock className="w-4 h-4" strokeWidth={2.5} />
+          </span>
+          <span className="text-[12.5px] font-semibold tracking-tight leading-none truncate w-full">
+            {tr('recentShort')}
+          </span>
+        </button>
+      </section>
+
+      {/* 3. Pill Tab Strip */}
+      <nav
+        aria-label="Home media categories"
+        className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-0.5"
+      >
+        {tabs.map((tab) => {
+          const active = homeTab === tab.id;
           return (
             <button
-              key={item.id}
-              onClick={item.onClick}
-              className="flex flex-col items-center gap-1.5 py-2 rounded-2xl active:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
+              key={tab.id}
+              onClick={() => setHomeTab(tab.id)}
+              className={`h-9 px-5 rounded-full text-[13.5px] font-semibold shrink-0 transition-all cursor-pointer ${
+                active
+                  ? 'bg-[var(--text)] text-[var(--bg)] shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--bg-subtle)]'
+              }`}
             >
-              <div
-                className="w-11 h-11 rounded-2xl flex items-center justify-center"
-                style={{ background: `${item.color}1A`, color: item.color }}
-              >
-                <Icon className="w-5 h-5" strokeWidth={2} />
-              </div>
-              <span className="text-[11.5px] font-medium text-[var(--text)] leading-none truncate max-w-full">
-                {item.label}
-              </span>
-              {item.count > 0 && (
-                <span className="text-[9.5px] text-[var(--text-muted)] leading-none tabular-nums">
-                  {item.count}
-                </span>
-              )}
+              {tab.label}
             </button>
           );
         })}
-      </section>
+      </nav>
 
-      {/* Recently Played Shelf */}
-      {recentPlayed.length > 0 && (
-        <Shelf title={tr('recentlyPlayed')} onSeeAll={() => jumpToMusic('songs')}>
-          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-            {recentPlayed.map((track) => (
+      {/* ============================
+          SONGS TAB
+          ============================ */}
+      {homeTab === 'songs' && (
+        <section className="space-y-1.5">
+          {/* 4. Playback Action Strip */}
+          <div className="flex items-center justify-between py-1">
+            <button
+              onClick={handleShuffleAll}
+              className="flex items-center gap-2.5 text-[var(--text)] active:opacity-75 transition-opacity cursor-pointer"
+            >
+              <span className="w-8 h-8 rounded-full bg-[var(--text)] text-[var(--bg)] flex items-center justify-center shadow-sm">
+                <Play className="w-3.5 h-3.5 fill-current ms-0.5" />
+              </span>
+              <span className="text-[13.5px] font-semibold">{tr('shufflePlayback')}</span>
+            </button>
+
+            <div className="flex items-center gap-1 relative">
               <button
-                key={track.id}
-                onClick={() => playTrack(track, recentPlayed, true)}
-                className="w-[104px] shrink-0 text-left cursor-pointer"
+                onClick={() => setSortMenuOpen((v) => !v)}
+                aria-label={tr('sortBy')}
+                title={tr('sortBy')}
+                className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
               >
-                <Artwork
-                  src={track.artwork}
-                  alt={track.title}
-                  colors={track.dominantColors}
-                  shape={settings.appearance.artworkShape === 'circle' ? 'circle' : 'rounded'}
-                  size="full"
-                  className="aspect-square shadow-sm"
-                />
-                <p className="text-[12px] font-semibold text-[var(--text)] truncate mt-1.5 leading-snug">
-                  {track.title}
-                </p>
-                <p className="text-[10.5px] text-[var(--text-muted)] truncate">{track.artist}</p>
+                <ArrowUpDown className="w-[18px] h-[18px]" />
               </button>
-            ))}
+              <button
+                onClick={() => {
+                  setMusicSubTabHint('songs');
+                  setActiveTab('music');
+                }}
+                aria-label="Manage library"
+                title="Open Music Library"
+                className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              >
+                <ListChecks className="w-[19px] h-[19px]" />
+              </button>
+
+              {sortMenuOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setSortMenuOpen(false)} />
+                  <div className="absolute end-0 top-10 z-50 w-44 glass rounded-2xl shadow-[var(--shadow-float)] py-1.5 animate-fade-in">
+                    {sortOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        onClick={() => handleSortPick(opt.id)}
+                        className="w-full px-3.5 py-2 text-start text-xs font-medium flex items-center justify-between hover:bg-[var(--bg-hover)] cursor-pointer"
+                        style={{
+                          color: sortBy === opt.id ? 'var(--accent)' : 'var(--text)',
+                        }}
+                      >
+                        <span>{opt.label}</span>
+                        {sortBy === opt.id && (
+                          <span className="text-[10px] font-bold">{sortAsc ? '↑' : '↓'}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </Shelf>
+
+          {/* 5. Clean Track List Rows or Compact Empty State */}
+          {sortedTracks.length === 0 ? (
+            <div className="mt-3 px-4 py-3.5 rounded-2xl surface-card flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                  <Music2 className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-[var(--text)] truncate">
+                    No music yet
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)] truncate">
+                    Import OPUS, MP3, FLAC, WAV & more
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => openImportModal('audio')}
+                className="h-8 px-3.5 rounded-full text-white text-[11.5px] font-semibold shrink-0 active:scale-95 transition-transform cursor-pointer"
+                style={{ background: 'var(--accent)' }}
+              >
+                {tr('importMedia')}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-0.5">
+              {sortedTracks.map((track) => (
+                <TrackRow
+                  key={track.id}
+                  track={track}
+                  minimal
+                  onPlay={() => playTrack(track, sortedTracks, false)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
-      {/* Recently Added Shelf */}
-      {recentAdded.length > 0 && (
-        <Shelf title={tr('recentlyAdded')} onSeeAll={() => jumpToMusic('songs')}>
-          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-            {recentAdded.map((track) => (
+      {/* ============================
+          VIDEOS TAB
+          ============================ */}
+      {homeTab === 'videos' && (
+        <section className="space-y-2.5 pt-1">
+          {visibleVideos.length === 0 ? (
+            <div className="px-4 py-3.5 rounded-2xl surface-card flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center shrink-0">
+                  <Film className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-[var(--text)] truncate">
+                    No videos yet
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)] truncate">
+                    MP4, WebM, MKV, MOV & subtitles
+                  </p>
+                </div>
+              </div>
               <button
-                key={track.id}
-                onClick={() => playTrack(track, recentAdded, true)}
-                className="w-[104px] shrink-0 text-left cursor-pointer"
+                onClick={() => openImportModal('video')}
+                className="h-8 px-3.5 rounded-full text-white text-[11.5px] font-semibold shrink-0 cursor-pointer"
+                style={{ background: 'var(--accent)' }}
               >
-                <Artwork
-                  src={track.artwork}
-                  alt={track.title}
-                  colors={track.dominantColors}
-                  shape="rounded"
-                  size="full"
-                  className="aspect-square shadow-sm"
-                />
-                <p className="text-[12px] font-semibold text-[var(--text)] truncate mt-1.5 leading-snug">
-                  {track.title}
-                </p>
-                <p className="text-[10.5px] text-[var(--text-muted)] truncate">{track.extension.toUpperCase()} • {track.artist}</p>
+                {tr('importMedia')}
               </button>
-            ))}
-          </div>
-        </Shelf>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {visibleVideos.map((v) => (
+                <button
+                  key={v.id}
+                  onClick={() => openVideo(v)}
+                  className="rounded-2xl surface-card overflow-hidden text-start active:scale-[0.98] transition-transform cursor-pointer"
+                >
+                  <div className="relative aspect-video bg-zinc-900">
+                    {v.thumbnail ? (
+                      <img
+                        src={v.thumbnail}
+                        alt={v.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <Film className="w-7 h-7 text-white/30" />
+                      </div>
+                    )}
+                    <span className="absolute bottom-1.5 end-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-semibold text-white tabular-nums">
+                      {formatDuration(v.duration)}
+                    </span>
+                  </div>
+                  <div className="p-2.5">
+                    <p className="text-xs font-semibold text-[var(--text)] truncate">{v.title}</p>
+                    <p className="text-[10.5px] text-[var(--text-muted)] mt-0.5">
+                      {v.extension.toUpperCase()} • {formatBytes(v.fileSize)}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
-      {/* Albums Shelf */}
-      {albums.length > 0 && (
-        <Shelf title={tr('albums')} onSeeAll={() => jumpToMusic('albums')}>
-          <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-            {albums.map((alb) => (
-              <button
-                key={`${alb.name}-${alb.artist}`}
-                onClick={() => playTrack(alb.tracks[0], alb.tracks, true)}
-                className="w-[110px] shrink-0 text-left cursor-pointer"
-              >
-                <Artwork
-                  src={alb.artwork}
-                  alt={alb.name}
-                  colors={alb.colors}
-                  shape="rounded"
-                  size="full"
-                  className="aspect-square shadow-sm"
-                />
-                <p className="text-[12px] font-semibold text-[var(--text)] truncate mt-1.5">{alb.name}</p>
-                <p className="text-[10.5px] text-[var(--text-muted)] truncate">{alb.artist}</p>
-              </button>
-            ))}
-          </div>
-        </Shelf>
-      )}
-
-      {/* Artists Shelf */}
-      {artists.length > 0 && (
-        <Shelf title={tr('artists')} onSeeAll={() => jumpToMusic('artists')}>
-          <div className="flex gap-3.5 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-            {artists.map((art) => (
+      {/* ============================
+          ARTISTS TAB
+          ============================ */}
+      {homeTab === 'artists' && (
+        <section className="space-y-1 pt-1">
+          {artists.length === 0 ? (
+            <p className="py-8 text-center text-xs text-[var(--text-muted)]">
+              Import music to browse artists.
+            </p>
+          ) : (
+            artists.map((art) => (
               <button
                 key={art.name}
-                onClick={() => playTrack(art.tracks[0], art.tracks, true)}
-                className="w-[74px] shrink-0 text-center cursor-pointer"
+                onClick={() => playTrack(art.tracks[0], art.tracks, false)}
+                className="w-full flex items-center gap-3 px-1.5 py-2.5 rounded-2xl hover:bg-[var(--bg-subtle)] text-start cursor-pointer"
               >
-                <Artwork
-                  src={art.artwork}
-                  alt={art.name}
-                  colors={art.colors}
-                  shape="circle"
-                  size="full"
-                  className="aspect-square mx-auto shadow-sm"
-                />
-                <p className="text-[11.5px] font-medium text-[var(--text)] truncate mt-1.5">{art.name}</p>
+                {art.artwork ? (
+                  <Artwork src={art.artwork} alt={art.name} shape="circle" size="sm" />
+                ) : (
+                  <div className="w-12 h-12 rounded-full bg-accent-soft text-accent flex items-center justify-center shrink-0">
+                    <User className="w-5 h-5" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-medium text-[var(--text)] truncate">{art.name}</p>
+                  <p className="text-[12px] text-[var(--text-muted)]">
+                    {art.tracks.length} song(s)
+                  </p>
+                </div>
+                <Play className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
               </button>
-            ))}
-          </div>
-        </Shelf>
+            ))
+          )}
+        </section>
       )}
 
-      {/* Playlists Shelf */}
-      <Shelf title={tr('playlists')} onSeeAll={() => setActiveTab('playlists')}>
-        <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1 -mx-4 px-4">
-          {allPlaylists.slice(0, 6).map((pl) => (
-            <button
-              key={pl.id}
-              onClick={() => setActiveTab('playlists')}
-              className="w-[144px] p-3 rounded-2xl surface-card shrink-0 text-left active:bg-[var(--bg-hover)] cursor-pointer"
-            >
-              <div className="w-8 h-8 rounded-xl bg-accent-soft text-accent flex items-center justify-center mb-2">
-                {pl.isSmart ? <Sparkles className="w-4 h-4" /> : <ListMusic className="w-4 h-4" />}
-              </div>
-              <p className="text-[12.5px] font-bold text-[var(--text)] truncate">{pl.name}</p>
-              <p className="text-[10.5px] text-[var(--text-muted)] mt-0.5 tabular-nums">
-                {pl.trackIds.length} tracks
-              </p>
-            </button>
-          ))}
-        </div>
-      </Shelf>
-
-      {/* Favorite Tracks */}
-      {favoriteSongs.length > 0 && (
-        <Shelf title={tr('favoriteSongs')} onSeeAll={() => setActiveTab('playlists')}>
-          <div className="surface-card rounded-2xl px-1.5 py-1 android-list-divider">
-            {favoriteSongs.slice(0, 5).map((track) => (
-              <TrackRow
-                key={track.id}
-                track={track}
-                onPlay={() => playTrack(track, favoriteSongs, true)}
-              />
-            ))}
-          </div>
-        </Shelf>
+      {/* ============================
+          ALBUMS TAB
+          ============================ */}
+      {homeTab === 'albums' && (
+        <section className="pt-1">
+          {albums.length === 0 ? (
+            <p className="py-8 text-center text-xs text-[var(--text-muted)]">
+              Import music to browse albums.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {albums.map((alb) => (
+                <button
+                  key={`${alb.name}-${alb.artist}`}
+                  onClick={() => playTrack(alb.tracks[0], alb.tracks, false)}
+                  className="p-2.5 rounded-2xl surface-card text-start active:scale-[0.98] transition-transform cursor-pointer"
+                >
+                  <Artwork
+                    src={alb.artwork}
+                    alt={alb.name}
+                    colors={alb.colors}
+                    shape="rounded"
+                    size="full"
+                    monogram
+                    cornerNote
+                    className="aspect-square mb-2"
+                  />
+                  <p className="text-[13px] font-semibold text-[var(--text)] truncate">
+                    {alb.name}
+                  </p>
+                  <p className="text-[11px] text-[var(--text-muted)] truncate">
+                    {alb.artist} • {alb.tracks.length}
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
       )}
-
-      {/* Music Discovery & Quick Tools */}
-      <Shelf title={tr('discover')}>
-        <div className="grid grid-cols-2 gap-2.5">
-          <button
-            onClick={() => setEqModalOpen(true)}
-            className="p-3 rounded-2xl surface-card flex items-center gap-2.5 text-left active:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-              <Sliders className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[12px] font-bold text-[var(--text)] truncate">Sound FX & EQ</p>
-              <p className="text-[10px] text-[var(--text-muted)] truncate">10-band • Bass</p>
-            </div>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('playlists')}
-            className="p-3 rounded-2xl surface-card flex items-center gap-2.5 text-left active:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            <div className="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center shrink-0">
-              <Compass className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[12px] font-bold text-[var(--text)] truncate">OPUS & Hi-Res</p>
-              <p className="text-[10px] text-[var(--text-muted)] truncate tabular-nums">
-                {opusLosslessCount} lossless/opus
-              </p>
-            </div>
-          </button>
-        </div>
-      </Shelf>
     </div>
   );
 };
-
-const Shelf: React.FC<{ title: string; onSeeAll?: () => void; children: React.ReactNode }> = ({
-  title,
-  onSeeAll,
-  children,
-}) => (
-  <section className="space-y-2.5">
-    <div className="flex items-center justify-between">
-      <h2 className="text-[15.5px] font-bold text-[var(--text)] tracking-tight">{title}</h2>
-      {onSeeAll && (
-        <button
-          onClick={onSeeAll}
-          className="text-[11.5px] font-medium text-[var(--text-muted)] hover:text-accent flex items-center gap-0.5 cursor-pointer"
-        >
-          {`More`} <ChevronRight className="w-3.5 h-3.5" />
-        </button>
-      )}
-    </div>
-    {children}
-  </section>
-);

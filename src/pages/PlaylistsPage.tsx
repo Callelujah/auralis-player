@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Clock,
@@ -29,13 +29,22 @@ export const PlaylistsPage: React.FC = () => {
     reorderPlaylistTracks,
     playTrack,
     addTrackToPlaylist,
+    playlistSelectHint,
+    setPlaylistSelectHint,
     isInstalled,
     triggerInstall,
     notify,
     tr,
   } = useApp();
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(playlistSelectHint);
+
+  useEffect(() => {
+    if (playlistSelectHint) {
+      setSelectedId(playlistSelectHint);
+      setPlaylistSelectHint(null);
+    }
+  }, [playlistSelectHint, setPlaylistSelectHint]);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [newDesc, setNewDesc] = useState('');

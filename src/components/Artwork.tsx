@@ -1,5 +1,5 @@
 import React from 'react';
-import { Disc3, Music2 } from 'lucide-react';
+import { Disc3, Music, Music2 } from 'lucide-react';
 import type { ArtworkShape } from '../types/media';
 
 interface ArtworkProps {
@@ -10,6 +10,8 @@ interface ArtworkProps {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'full';
   className?: string;
   showVinylHint?: boolean;
+  monogram?: boolean;
+  cornerNote?: boolean;
 }
 
 const SIZE_MAP = {
@@ -31,18 +33,20 @@ export function getShapeRadiusClass(shape: ArtworkShape = 'rounded'): string {
       return 'rounded-3xl shadow-2xl';
     case 'rounded':
     default:
-      return 'rounded-2xl';
+      return 'rounded-xl';
   }
 }
 
 export const Artwork: React.FC<ArtworkProps> = ({
   src,
   alt,
-  colors = ['#FF6A3D', '#E11D48', '#4F46E5'],
+  colors = ['#8B6D43', '#4E3F2A', '#241F18'],
   shape = 'rounded',
   size = 'sm',
   className = '',
   showVinylHint = false,
+  monogram = false,
+  cornerNote = false,
 }) => {
   const radius = getShapeRadiusClass(shape);
   const sizeClass = SIZE_MAP[size];
@@ -63,21 +67,33 @@ export const Artwork: React.FC<ArtworkProps> = ({
     );
   }
 
+  const initial = (alt || 'M').trim().charAt(0).toUpperCase() || 'M';
+
   return (
     <div
       className={`relative overflow-hidden shrink-0 flex items-center justify-center ${sizeClass} ${radius} ${className}`}
       style={{
-        background: `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 55%, ${colors[2]} 100%)`,
+        background: `linear-gradient(145deg, ${colors[0]} 0%, ${colors[1]} 58%, ${colors[2]} 100%)`,
       }}
     >
       <div
-        className="absolute inset-0 opacity-25"
+        className="absolute inset-0 opacity-20"
         style={{
           background:
-            'radial-gradient(circle at 28% 22%, rgba(255,255,255,0.65), transparent 52%)',
+            'radial-gradient(circle at 26% 18%, rgba(255,255,255,0.6), transparent 55%)',
         }}
       />
-      {showVinylHint ? (
+      {cornerNote && (
+        <Music
+          className="absolute top-1 start-1 w-2.5 h-2.5 text-white/80 z-10"
+          strokeWidth={2.4}
+        />
+      )}
+      {monogram ? (
+        <span className="font-black text-white/22 select-none leading-none relative z-0 text-[1.75rem] translate-y-0.5 tracking-tighter">
+          {initial}
+        </span>
+      ) : showVinylHint ? (
         <Disc3 className="w-[46%] h-[46%] text-white/90 relative z-10 drop-shadow-md" strokeWidth={1.6} />
       ) : (
         <Music2 className="w-[42%] h-[42%] text-white/90 relative z-10 drop-shadow-md" strokeWidth={1.8} />
