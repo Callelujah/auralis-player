@@ -465,18 +465,18 @@ export const SettingsPage: React.FC = () => {
         <>
           {renderHeader(tr('secAppearance'), tr('secAppearanceDesc'))}
 
-          {/* Visual Themes Gallery (14 Curated Themes with Thumbnails & Live Mini Mockups) */}
+          {/* 8 Flagship Full-Layout Theme Presets (Interactive Visual Cards) */}
           <section className="p-3.5 rounded-2xl surface-card space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-accent" /> {tr('modernThemes')}
               </span>
               <span className="text-[10.5px] font-medium text-[var(--text-muted)]">
-                {THEME_PRESETS.length} themes
+                8 Full Layouts + Classic
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {THEME_PRESETS.map((preset) => {
+            <div className="grid grid-cols-2 gap-2.5">
+              {THEME_PRESETS.filter((p) => p.featured).map((preset) => {
                 const active = app.themePreset === preset.id;
                 const label = tr(`theme_${preset.id.replace(/-/g, '_')}`);
                 return (
@@ -485,25 +485,13 @@ export const SettingsPage: React.FC = () => {
                     onClick={() => applyThemePreset(preset.id)}
                     className={`group rounded-2xl overflow-hidden text-start border transition-all active:scale-[0.98] cursor-pointer flex flex-col ${
                       active
-                        ? 'border-accent ring-2 ring-[var(--accent)]/60 shadow-lg'
+                        ? 'border-accent ring-2 ring-[var(--accent)]/70 shadow-xl'
                         : 'border-[var(--border)] hover:border-[var(--border-strong)]'
                     }`}
                     style={{ background: 'var(--bg-card)' }}
                   >
-                    <div
-                      className="relative aspect-[9/14] w-full overflow-hidden"
-                      style={{ background: preset.bgHex }}
-                    >
-                      {preset.previewImg ? (
-                        <img
-                          src={preset.previewImg}
-                          alt={label}
-                          loading="lazy"
-                          className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
-                        />
-                      ) : (
-                        <ThemeMiniMockup preset={preset} />
-                      )}
+                    <div className="relative aspect-[9/14] w-full overflow-hidden" style={{ background: preset.bgHex }}>
+                      <ThemeMiniMockup preset={preset} />
                       {active && (
                         <span
                           className="absolute top-2 end-2 w-6 h-6 rounded-full flex items-center justify-center text-white shadow-md ring-2 ring-white/40"
@@ -512,31 +500,55 @@ export const SettingsPage: React.FC = () => {
                           <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                         </span>
                       )}
-                      <div
-                        className="absolute inset-x-0 bottom-0 h-14 pointer-events-none"
-                        style={{
-                          background: preset.isLight
-                            ? 'linear-gradient(180deg, transparent, rgba(255,255,255,0.88))'
-                            : 'linear-gradient(180deg, transparent, rgba(5,6,12,0.88))',
-                        }}
-                      />
-                      <div className="absolute inset-x-2 bottom-2 flex items-center gap-1">
-                        <span className="w-2.5 h-2.5 rounded-full ring-1 ring-white/40" style={{ background: preset.accentHex }} />
-                        <span className="w-2.5 h-2.5 rounded-full ring-1 ring-white/40" style={{ background: preset.accent2Hex }} />
-                        <span className="w-2.5 h-2.5 rounded-full ring-1 ring-white/40" style={{ background: preset.accent3Hex }} />
-                      </div>
+                      <span
+                        className="absolute top-2 start-2 px-1.5 py-0.5 rounded-md text-[8px] font-bold uppercase tracking-wider text-white/95"
+                        style={{ background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(8px)' }}
+                      >
+                        Full Layout
+                      </span>
                     </div>
                     <div className="px-2.5 py-2">
-                      <p className="text-[11.5px] font-bold text-[var(--text)] truncate leading-tight">
-                        {label}
-                      </p>
-                      <p className="text-[9.5px] text-[var(--text-muted)] truncate mt-0.5">
-                        {preset.isLight ? 'Light' : 'Dark'} • {preset.desc}
-                      </p>
+                      <p className="text-[11.5px] font-bold text-[var(--text)] truncate leading-tight">{label}</p>
+                      <p className="text-[9.5px] text-[var(--text-muted)] truncate mt-0.5">{preset.desc}</p>
                     </div>
                   </button>
                 );
               })}
+            </div>
+            <div className="pt-2 border-t border-[var(--border)]">
+              <span className="text-[10.5px] font-semibold text-[var(--text-secondary)] block mb-2">
+                Additional Themes
+              </span>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {THEME_PRESETS.filter((p) => !p.featured).map((preset) => {
+                  const active = app.themePreset === preset.id;
+                  const label = tr(`theme_${preset.id.replace(/-/g, '_')}`);
+                  return (
+                    <button
+                      key={preset.id}
+                      onClick={() => applyThemePreset(preset.id)}
+                      className={`rounded-xl overflow-hidden text-start border transition-all cursor-pointer ${
+                        active ? 'border-accent ring-1 ring-[var(--accent)]' : 'border-[var(--border)]'
+                      }`}
+                      style={{ background: preset.bgHex }}
+                    >
+                      <div className="h-14 w-full relative overflow-hidden">
+                        {preset.previewImg ? (
+                          <img src={preset.previewImg} alt={label} loading="lazy" className="w-full h-full object-cover" />
+                        ) : (
+                          <div
+                            className="w-full h-full"
+                            style={{ background: `radial-gradient(circle at 30% 30%, ${preset.accentHex}88, transparent 60%), radial-gradient(circle at 80% 70%, ${preset.accent2Hex}66, transparent 60%), ${preset.bgHex}` }}
+                          />
+                        )}
+                      </div>
+                      <p className="px-2 py-1 text-[10px] font-bold truncate" style={{ color: preset.isLight ? '#1E293B' : '#F8FAFC' }}>
+                        {label}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </section>
 
@@ -1201,7 +1213,7 @@ export const SettingsPage: React.FC = () => {
             <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold text-[var(--text)]">Service Worker & App Shell</p>
-                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.3.0</p>
+                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.4.0</p>
               </div>
               <button
                 onClick={handleCheckUpdates}
@@ -1238,6 +1250,41 @@ export const SettingsPage: React.FC = () => {
                 </button>
               </div>
             </div>
+          </section>
+
+          {/* HyperOS / Android Lock Screen & Interactive Home Screen Widget Guide */}
+          <section className="p-4 rounded-2xl surface-card space-y-2.5 text-[11.5px] text-[var(--text-secondary)]">
+            <p className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-500" />
+              {settings.language === 'ar'
+                ? 'إعداد شاشة القفل وودجت الشاشة الرئيسية (HyperOS / Android)'
+                : 'Lock Screen & Home Screen Widget Setup (HyperOS / Android)'}
+            </p>
+            <ol className="list-decimal ps-5 space-y-1 leading-relaxed">
+              {settings.language === 'ar' ? (
+                <>
+                  <li>اضغط مطولاً على الشاشة الرئيسية ← <strong>الأدوات (Widgets)</strong> ← أضف ودجت <strong>Aura (4×2)</strong> للتحكم وتبديل القوائم بدون فتح التطبيق.</li>
+                  <li>في أجهزة <strong>Xiaomi / HyperOS</strong>: افتح إعدادات التطبيق ← الإشعارات ← فعّل <strong>إشعارات شاشة القفل</strong>.</li>
+                  <li>اضبط موفر البطارية على <strong>بدون قيود (No restrictions)</strong> حتى لا يتوقف المشغل عند قفل الشاشة.</li>
+                  <li>يمكنك إضافة مربع <strong>Aura</strong> من لوحة الإعدادات السريعة (Quick Settings Tile) للوصول الفوري.</li>
+                </>
+              ) : (
+                <>
+                  <li>Long-press your Home Screen → <strong>Widgets</strong> → add <strong>Aura (4×2)</strong> to skip tracks and switch playlists without opening the app.</li>
+                  <li>On <strong>Xiaomi / HyperOS</strong>: open App Info → Notifications → enable <strong>Lock screen notifications</strong>.</li>
+                  <li>Set Battery Saver to <strong>No restrictions</strong> so background playback never stops when locked.</li>
+                  <li>Add the <strong>Aura</strong> Quick Settings Tile from the notification shade for instant toggle.</li>
+                </>
+              )}
+            </ol>
+            {isNativeApp && (
+              <button
+                onClick={() => openNativeAppSettings()}
+                className="mt-1 h-9 px-3.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text)] text-xs font-semibold cursor-pointer"
+              >
+                {settings.language === 'ar' ? 'فتح إعدادات التطبيق في النظام' : 'Open System App Settings'}
+              </button>
+            )}
           </section>
         </>
       )}
@@ -1371,69 +1418,147 @@ const SegmentedRow: React.FC<{
 const ThemeMiniMockup: React.FC<{
   preset: (typeof THEME_PRESETS)[number];
 }> = ({ preset }) => {
-  const ink = preset.isLight ? '#1E293B' : '#F8FAFC';
-  const muted = preset.isLight ? 'rgba(30,41,59,0.28)' : 'rgba(248,250,252,0.22)';
+  const id = preset.id;
+  const ink = preset.isLight ? '#1E1824' : '#F8FAFC';
+  const muted = preset.isLight ? 'rgba(30,24,36,0.22)' : 'rgba(248,250,252,0.22)';
+  const isCircle = id === 'starlight-sapphire' || id === 'dark-vinyl-retro' || id === 'classic-pure-white';
+  const isCyber = id === 'cyberpunk-synth';
+  const isSolar = id === 'solar-ember';
+  const isCarbon = id === 'carbon-titanium';
+  const isVinyl = id === 'dark-vinyl-retro';
+  const isWhite = id === 'classic-pure-white';
+  const isSapphire = id === 'starlight-sapphire';
+  const isAmethyst = id === 'amethyst-eclipse';
+  const isEmerald = id === 'quantum-emerald';
+
+  const bgCss = isCyber
+    ? `linear-gradient(rgba(6,182,212,0.09) 1px, transparent 1px), linear-gradient(90deg, rgba(236,72,153,0.07) 1px, transparent 1px), ${preset.bgHex}`
+    : isCarbon
+      ? `repeating-linear-gradient(45deg, rgba(255,255,255,0.04) 0 2px, transparent 2px 6px), ${preset.bgHex}`
+      : isSapphire
+        ? `radial-gradient(1.5px 1.5px at 25% 22%, #fff, transparent), radial-gradient(1px 1px at 78% 18%, #93c5fd, transparent), radial-gradient(circle at 50% 35%, ${preset.accentHex}55, transparent 62%), ${preset.bgHex}`
+        : `radial-gradient(circle at 38% 22%, ${preset.accentHex}44, transparent 58%), radial-gradient(circle at 75% 80%, ${preset.accent2Hex}38, transparent 58%), ${preset.bgHex}`;
+
   return (
     <div
       className="w-full h-full p-2.5 flex flex-col justify-between relative overflow-hidden"
-      style={{
-        background: `radial-gradient(circle at 30% 15%, ${preset.accentHex}44, transparent 58%), radial-gradient(circle at 80% 75%, ${preset.accent2Hex}38, transparent 58%), ${preset.bgHex}`,
-      }}
+      style={{ background: bgCss, backgroundSize: isCyber ? '14px 14px, 14px 14px, auto' : undefined }}
     >
-      {/* Mini phone top bar */}
-      <div className="flex items-center justify-between opacity-80">
-        <span className="w-5 h-1 rounded-full" style={{ background: muted }} />
-        <span className="text-[7px] font-bold tracking-wider" style={{ color: ink }}>
-          AURA
-        </span>
+      {/* Top phone header */}
+      <div className="flex items-center justify-between opacity-75 pt-0.5">
+        <span className="w-4 h-1 rounded-full" style={{ background: muted }} />
+        <span className="text-[7px] font-bold tracking-widest" style={{ color: ink }}>AURA</span>
         <span className="w-2 h-2 rounded-full" style={{ background: muted }} />
       </div>
 
-      {/* Mini glowing artwork disc */}
+      {/* Distinct Artwork Shape */}
       <div className="flex-1 flex flex-col items-center justify-center gap-2">
-        <div
-          className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg relative"
-          style={{
-            background: `linear-gradient(135deg, ${preset.accentHex}, ${preset.accent2Hex})`,
-            boxShadow: `0 6px 20px ${preset.accentHex}55`,
-          }}
-        >
-          <div className="w-6 h-6 rounded-full border-2 border-white/75 flex items-center justify-center">
-            <div className="w-2 h-2 rounded-full bg-white/85" />
+        {isVinyl ? (
+          <div className="relative w-16 h-16 rounded-full flex items-center justify-center shadow-xl border border-white/15" style={{ background: 'repeating-radial-gradient(circle, #14151a 0 2px, #272934 3px, #0b0c10 4px)' }}>
+            <div className="w-7 h-7 rounded-full" style={{ background: 'linear-gradient(135deg, #22D3EE, #FF3A98)' }} />
+            <div className="absolute -top-1 end-0 w-0.5 h-8 bg-zinc-200 rotate-12 rounded-full" />
           </div>
-        </div>
-        {/* Title lines */}
-        <div className="w-3/4 h-1.5 rounded-full" style={{ background: ink, opacity: 0.78 }} />
+        ) : isSapphire ? (
+          <div className="w-16 h-16 rounded-full p-1 flex items-center justify-center" style={{ border: '2px dashed rgba(59,130,246,0.85)', boxShadow: '0 0 18px rgba(34,211,238,0.4)' }}>
+            <div className="w-11 h-11 rounded-full" style={{ background: 'linear-gradient(135deg, #3B82F6, #22D3EE)' }} />
+          </div>
+        ) : isWhite ? (
+          <div className="w-14 h-14 rounded-full p-1.5 bg-white shadow-[0_8px_20px_rgba(236,72,153,0.22)]">
+            <div className="w-full h-full rounded-full" style={{ background: 'linear-gradient(135deg, #FCE7F3, #F472B6)' }} />
+          </div>
+        ) : (
+          <div
+            className={`w-14 h-14 flex items-center justify-center relative ${isCarbon ? 'rotate-[-2deg]' : ''}`}
+            style={{
+              borderRadius: preset.artRadius || '18px',
+              background: isCyber
+                ? 'linear-gradient(135deg, #06B6D4, #8B5CF6, #EC4899)'
+                : isAmethyst
+                  ? 'linear-gradient(135deg, #D946EF, #8B5CF6)'
+                  : isEmerald
+                    ? 'linear-gradient(135deg, #10B981, #06B6D4)'
+                    : isSolar
+                      ? 'linear-gradient(135deg, #F97316, #FBBF24)'
+                      : 'linear-gradient(135deg, #EF4444, #334155)',
+              padding: isCyber || isAmethyst || isEmerald ? '2px' : '0px',
+              boxShadow: `0 6px 20px ${preset.accentHex}55`,
+            }}
+          >
+            <div
+              className="w-full h-full flex items-center justify-center"
+              style={{
+                borderRadius: isCyber ? '10px' : isCarbon ? '12px' : isAmethyst ? '26px' : isEmerald ? '22px' : '18px',
+                background: `linear-gradient(145deg, ${preset.accentHex}44, ${preset.bgHex})`,
+              }}
+            >
+              <span className="w-4 h-4 rounded-full border border-white/60" />
+            </div>
+          </div>
+        )}
+        <div className="w-3/4 h-1.5 rounded-full" style={{ background: ink, opacity: 0.8 }} />
         <div className="w-1/2 h-1 rounded-full" style={{ background: muted }} />
       </div>
 
-      {/* Mini waveform & transport */}
-      <div className="space-y-2 pb-4">
-        <div className="flex items-center justify-center gap-[2px] h-4">
-          {[35, 65, 95, 50, 85, 100, 60, 40, 75, 55, 30, 45, 70, 40, 25].map((h, i) => (
-            <span
-              key={i}
-              className="w-[2.5px] rounded-full"
-              style={{
-                height: `${h}%`,
-                background:
-                  i < 8
-                    ? `linear-gradient(180deg, ${preset.accentHex}, ${preset.accent2Hex})`
-                    : muted,
-              }}
+      {/* Distinct Waveform Style + Play Button */}
+      <div
+        className={`space-y-1.5 p-1.5 rounded-xl ${
+          isAmethyst || isEmerald || isSapphire ? 'bg-white/[0.06] border border-white/10' : ''
+        }`}
+      >
+        {isAmethyst || isSolar || isWhite ? (
+          <svg viewBox="0 0 120 18" className="w-full h-4 overflow-visible">
+            <path
+              d={
+                isSolar
+                  ? 'M0,9 Q10,1 20,9 T40,9 T60,9 T80,9 T100,9 T120,9'
+                  : 'M0,9 C15,1 25,17 40,9 C55,1 65,17 80,9 C95,1 105,17 120,9'
+              }
+              fill="none"
+              stroke={preset.accentHex}
+              strokeWidth={isWhite ? '1.5' : '2.2'}
+              strokeLinecap="round"
             />
-          ))}
-        </div>
-        <div className="flex items-center justify-center gap-2.5">
+          </svg>
+        ) : (
+          <div className="flex items-end justify-center gap-[2px] h-4">
+            {[35, 70, 95, 45, 85, 100, 60, 40, 80, 55, 30, 50, 75, 40].map((h, i) => (
+              <span
+                key={i}
+                className={isEmerald ? 'w-[1.8px] rounded-full' : 'w-[2.5px] rounded-full'}
+                style={{
+                  height: `${h}%`,
+                  background: isVinyl
+                    ? `hsl(${185 + i * 11}, 90%, 66%)`
+                    : isCyber
+                      ? i % 2 === 0 ? '#06B6D4' : '#EC4899'
+                      : isCarbon
+                        ? i < 8 ? '#EF4444' : muted
+                        : i < 8 ? preset.accentHex : muted,
+                }}
+              />
+            ))}
+          </div>
+        )}
+        <div className="flex items-center justify-center gap-2">
           <span className="w-2 h-2 rounded-full" style={{ background: muted }} />
           <span
-            className="w-6 h-6 rounded-full flex items-center justify-center shadow"
+            className={`w-6 h-6 flex items-center justify-center ${isCyber ? 'rounded-md border border-cyan-400' : isCircle || !isCyber ? 'rounded-full' : ''}`}
             style={{
-              background: preset.accentHex,
-              boxShadow: `0 3px 12px ${preset.accentHex}66`,
+              background: isAmethyst || isVinyl
+                ? '#111317'
+                : isWhite
+                  ? '#FFFFFF'
+                  : isCyber
+                    ? 'rgba(6,182,212,0.18)'
+                    : preset.accentHex,
+              border: isAmethyst || isVinyl ? `2px solid ${preset.accentHex}` : undefined,
+              boxShadow: isWhite ? '0 3px 10px rgba(236,72,153,0.28)' : `0 2px 10px ${preset.accentHex}55`,
             }}
           >
-            <span className="w-0 h-0 border-y-[3px] border-y-transparent border-s-[5px] border-s-white ms-0.5" />
+            <span
+              className="w-0 h-0 border-y-[3px] border-y-transparent border-s-[5px] ms-0.5"
+              style={{ borderInlineStartColor: isWhite ? '#EC4899' : '#FFFFFF' }}
+            />
           </span>
           <span className="w-2 h-2 rounded-full" style={{ background: muted }} />
         </div>

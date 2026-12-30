@@ -68,6 +68,8 @@ import {
   registerBackHandler,
   requestNativeAccess,
   scanNativeDeviceMedia,
+  syncNativeLibrary,
+  syncNativePlayback,
   type NativePermissionResult,
 } from '../services/nativeMedia';
 import type { DeleteTarget } from '../components/ConfirmDeleteModal';
@@ -1543,6 +1545,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [activeTab, activeVideo, playerOpen, searchModalOpen, eqModalOpen, editingTrack, addToPlaylistTrack, installGuideOpen]);
 
+  // Sync library & playlists to Android native Widget / Lock Screen storage
+  useEffect(() => {
+    if (!isNativeAndroid() || !ready) return;
+    syncNativeLibrary(allPlaylists, tracks);
+  }, [allPlaylists, tracks, ready]);
+
+  // Sync active track playback state to Android MediaSession, Lock Screen & Home Screen Widget
+  const lastSyncPosRef = useRef<number>(-1);
+  useEffect(() => {
+    if (!isNativeAndroid() || !currentTrack) return;
+    lastSyncPosRef.current = currentTime;
+    syncNativePlayback({
+      id: currentTrack.id,
+      title: currentTrack.title,
+      artist: currentTrack.artist,
+      album: currentTrack.album,
+      contentUri: currentTrack.nativeContentUri,
+      dataPath: currentTrack.nativeDataPath,
+      duration: duration || currentTrack.duration || 0,
+      position: currentTime,
+      isPlaying,
+      favorite: Boolean(currentTrack.favorite),
+      artwork: currentTrack.artwork || '',
+    });
+  }, [currentTrack?.id, currentTrack?.favorite, currentTrack?.artwork, isPlaying, duration]);
+
+  // Throttled progress sync (~3s) so widget & lockscreen seek bar stay accurate
+  useEffect(() => {
+    if (!isNativeAndroid() || !currentTrack || !isPlaying) return;
+    if (Math.abs(currentTime - lastSyncPosRef.current) < 3) return;
+    lastSyncPosRef.current = currentTime;
+    syncNativePlayback({
+      id: currentTrack.id,
+      title: currentTrack.title,
+      artist: currentTrack.artist,
+      album: currentTrack.album,
+      contentUri: currentTrack.nativeContentUri,
+      dataPath: currentTrack.nativeDataPath,
+      duration: duration || currentTrack.duration || 0,
+      position: currentTime,
+      isPlaying: true,
+      favorite: Boolean(currentTrack.favorite),
+    });
+  }, [currentTime, currentTrack, duration, isPlaying]);
+
+  // Handle commands dispatched from Android Lock Screen / Notification / Widget / Quick Tile
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    window.__auraNativeCommand = (cmd: string, value?: number | string) => {
+      if (cmd === 'play') togglePlay();
+      else if (cmd === 'pause') audioEngine.pause();
+      else if (cmd === 'next') playNextInternal(false);
+      else if (cmd === 'prev') playPrevInternal();
+      else if (cmd === 'seekto' && typeof value === 'number') {
+        audioEngine.seek(value);
+        setCurrentTime(value);
+      } else if (cmd === 'favorite' && stateRef.current.currentTrackId) {
+        toggleFavoriteTrack(stateRef.current.currentTrackId);
+      } else if (cmd === 'playlist' && typeof value === 'string') {
+        const listTracks =
+          value === 'all-songs'
+            ? stateRef.current.tracks
+            : (() => {
+                const pl = allPlaylists.find((p) => p.id === value);
+                if (!pl) return [];
+                return pl.trackIds
+                  .map((id) => stateRef.current.tracks.find((t) => t.id === id))
+                  .filter((t): t is MediaTrack => Boolean(t));
+              })();
+        if (listTracks.length > 0) {
+          playTrackInternal(listTracks[0], listTracks, false);
+        }
+      }
+    };
+    return () => {
+      delete window.__auraNativeCommand;
+    };
+  }, [allPlaylists, playNextInternal, playPrevInternal, playTrackInternal, toggleFavoriteTrack, togglePlay]);
+
   const wipeAllData = useCallback(async () => {
     audioEngine.stopAndClear();
     await clearAllData();
@@ -1710,6 +1791,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           themePreset: preset.id,
           theme: preset.isLight ? 'light' : 'dark',
           accentColor: preset.accentHex,
+          ...(preset.playerStyle ? { playerStyle: preset.playerStyle } : {}),
         },
       }));
     },

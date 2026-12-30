@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         // Register Aura's native MediaStore & permissions plugin
         registerPlugin(AuraMediaPlugin.class);
         super.onCreate(savedInstanceState);
+        AuraMediaService.activityRef = new java.lang.ref.WeakReference<>(this);
 
         // Route Android hardware/gesture Back press into Aura's navigation stack first.
         // Only minimize (keep music playing) when already on Home root with nothing open.
@@ -30,5 +31,11 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        AuraMediaService.activityRef = new java.lang.ref.WeakReference<>(this);
     }
 }

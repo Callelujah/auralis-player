@@ -69,77 +69,17 @@ jobs:
           rm -rf android
           npx cap add android
           cp -r android-native/app/src/main/java/* android/app/src/main/java/
+          cp -r android-native/app/src/main/res/* android/app/src/main/res/
           npx cap sync android
 
-      - name: Generate Aura neon launcher icons & splash
-        run: |
-          python - <<'PY'
-          import os
-          from PIL import Image, ImageDraw
-
-          res_dir = "android/app/src/main/res"
-          icon_any = Image.open("public/icons/icon-512.png").convert("RGBA")
-          icon_mask = Image.open("public/icons/icon-maskable-512.png").convert("RGBA")
-
-          densities = {
-              "mipmap-mdpi": (48, 108),
-              "mipmap-hdpi": (72, 162),
-              "mipmap-xhdpi": (96, 216),
-              "mipmap-xxhdpi": (144, 324),
-              "mipmap-xxxhdpi": (192, 432),
-          }
-
-          def make_round(img, size):
-              sq = img.resize((size, size), Image.Resampling.LANCZOS)
-              mask = Image.new("L", (size, size), 0)
-              d = ImageDraw.Draw(mask)
-              d.ellipse((0, 0, size - 1, size - 1), fill=255)
-              out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-              out.paste(sq, (0, 0), mask)
-              return out
-
-          for folder, (legacy_sz, fg_sz) in densities.items():
-              out_dir = os.path.join(res_dir, folder)
-              os.makedirs(out_dir, exist_ok=True)
-              icon_any.resize((legacy_sz, legacy_sz), Image.Resampling.LANCZOS).save(
-                  os.path.join(out_dir, "ic_launcher.png")
-              )
-              make_round(icon_mask, legacy_sz).save(
-                  os.path.join(out_dir, "ic_launcher_round.png")
-              )
-              icon_mask.resize((fg_sz, fg_sz), Image.Resampling.LANCZOS).save(
-                  os.path.join(out_dir, "ic_launcher_foreground.png")
-              )
-
-          # Adaptive icon background color matching #090B12
-          bg_xml = os.path.join(res_dir, "values", "ic_launcher_background.xml")
-          os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
-          with open(bg_xml, "w", encoding="utf-8") as f:
-              f.write(
-                  '<?xml version="1.0" encoding="utf-8"?>\n'
-                  '<resources>\n'
-                  '    <color name="ic_launcher_background">#090B12</color>\n'
-                  '</resources>\n'
-              )
-
-          # Clean dark splash screen with centered neon icon
-          splash_dir = os.path.join(res_dir, "drawable")
-          os.makedirs(splash_dir, exist_ok=True)
-          splash = Image.new("RGBA", (1080, 1920), (9, 11, 18, 255))
-          logo = icon_any.resize((360, 360), Image.Resampling.LANCZOS)
-          splash.paste(logo, ((1080 - 360) // 2, (1920 - 360) // 2), logo)
-          splash.convert("RGB").save(os.path.join(splash_dir, "splash.png"))
-          print("ANDROID_ICONS_OK")
-          PY
-
-      - name: Patch AndroidManifest.xml, version & dark launch theme
+      - name: Patch AndroidManifest.xml, Gradle deps, version & dark launch theme
         env:
           BUILD_NUM: ${{ github.run_number }}
         run: |
           python - <<'PY'
           import os, re
 
-          # 1. Permissions for Android audio/video file picker & background playback
+          # 1. Permissions + MediaSession Service + Home Screen Widget + Quick Settings Tile
           mp = "android/app/src/main/AndroidManifest.xml"
           manifest = open(mp, encoding="utf-8").read()
           perms = (
@@ -150,6 +90,8 @@ jobs:
               '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n'
               '    <uses-permission android:name="android.permission.WAKE_LOCK" />\n'
               '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
+              '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n'
+              '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
           )
           if "READ_MEDIA_AUDIO" not in manifest:
               manifest = re.sub(
@@ -158,25 +100,66 @@ jobs:
                   manifest,
               )
               manifest = manifest.replace("</manifest>", perms + "</manifest>", 1)
+
+          components = (
+              '        <service\n'
+              '            android:name=".AuraMediaService"\n'
+              '            android:enabled="true"\n'
+              '            android:exported="true"\n'
+              '            android:foregroundServiceType="mediaPlayback">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.intent.action.MEDIA_BUTTON" />\n'
+              '            </intent-filter>\n'
+              '        </service>\n'
+              '        <receiver\n'
+              '            android:name=".AuraWidgetProvider"\n'
+              '            android:exported="true">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />\n'
+              '            </intent-filter>\n'
+              '            <meta-data\n'
+              '                android:name="android.appwidget.provider"\n'
+              '                android:resource="@xml/aura_widget_info" />\n'
+              '        </receiver>\n'
+              '        <service\n'
+              '            android:name=".AuraTileService"\n'
+              '            android:icon="@drawable/ic_stat_aura"\n'
+              '            android:label="Aura Player"\n'
+              '            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"\n'
+              '            android:exported="true">\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.service.quicksettings.action.QS_TILE" />\n'
+              '            </intent-filter>\n'
+              '        </service>\n'
+          )
+          if "AuraMediaService" not in manifest:
+              manifest = manifest.replace("</application>", components + "    </application>", 1)
+
           open(mp, "w", encoding="utf-8").write(manifest)
 
-          # 2. Bump versionCode / versionName cleanly
+          # 2. Bump versionCode / versionName + add androidx.media:media:1.7.0
           gp = "android/app/build.gradle"
           gradle = open(gp, encoding="utf-8").read()
           build_num = max(1, int(os.environ.get("BUILD_NUM", "1")))
           gradle = re.sub(r"versionCode\s+\d+", f"versionCode {build_num}", gradle)
-          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.3.0"', gradle)
+          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.4.0"', gradle)
+          if "androidx.media:media:" not in gradle:
+              gradle = gradle.replace(
+                  "dependencies {",
+                  "dependencies {\n    implementation 'androidx.media:media:1.7.0'",
+                  1,
+              )
           open(gp, "w", encoding="utf-8").write(gradle)
 
-          # 3. Dark status bar / window background to prevent white flash
+          # 3. Dark status bar / window background matching #121318
           sp = "android/app/src/main/res/values/styles.xml"
           styles = open(sp, encoding="utf-8").read()
           if "android:statusBarColor" not in styles:
               styles = styles.replace(
                   "</style>",
-                  '        <item name="android:windowBackground">#090B12</item>\n'
-                  '        <item name="android:statusBarColor">#090B12</item>\n'
-                  '        <item name="android:navigationBarColor">#090B12</item>\n'
+                  '        <item name="android:windowBackground">#121318</item>\n'
+                  '        <item name="android:statusBarColor">#121318</item>\n'
+                  '        <item name="android:navigationBarColor">#121318</item>\n'
                   '    </style>',
                   1,
               )
@@ -206,21 +189,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: aura-latest
-          name: Aura v2.3.0 — Android APK
+          name: Aura v2.4.0 — Android APK
           body: |
-            ## Aura v2.3.0 — Android APK
+            ## Aura v2.4.0 — Android APK
             **Developed by Mohannad Gamal**
 
             Download **`Aura.apk`** below and open it on your Android phone to install.
-            *(If Android asks, enable "Install unknown apps" for your browser/file manager once.)*
 
-            ### What's New in v2.3.0
-            - **Visual Themes & Player Interfaces Gallery** — 14 curated themes (including Neon Wave, Amethyst Eclipse, Starlight Sapphire, Cyberpunk Synth, Quantum Emerald, Solar Ember, Carbon Titanium & Rose Porcelain) and 8 player styles displayed as visual preview cards!
-            - **2 New Player Styles** — **Neon Vinyl** (glowing neon turntable, tonearm & waveform ring) and **Blush Porcelain** (minimal halo disc, rose wave line & Up Next sheet).
-            - **Balanced Smaller Core Icons** — cleaner, more spacious icons across Home, lists, Mini-Player, Settings, and Full Player.
-            - **Custom Playlists for Audio & Video** — freely create/rename playlists and add or remove both songs and videos.
-            - **In-App File Deletion with Android Permissions** — delete audio/video files directly from Aura using `MediaStore.createDeleteRequest` (API 30+), `RecoverableSecurityException` (API 29), or `WRITE_EXTERNAL_STORAGE` (API ≤28) with confirmation dialog.
-            - **Fixed Random Album Artwork Bug** — strict 3-tier artwork resolution (embedded ID3/file art → real non-generic folder/album art → unified Aura default icon).
+            ### What's New in v2.4.0
+            - **New Glassmorphic Neon "A" App Icon** — extracted cleanly onto `#121318` dark adaptive icon background with full mipmaps (`mdpi`–`xxxhdpi`), round/squircle safe zone, and custom notification silhouette.
+            - **8 Full-Layout Theme Presets Engine** — **Amethyst Eclipse**, **Cyberpunk Synth**, **Solar Ember**, **Quantum Emerald**, **Starlight Sapphire**, **Carbon Titanium**, **Dark Vinyl Retro**, and **Classic Pure White**, each changing layout, artwork frame, live waveform/visualizer, typography, textures, and controls!
+            - **Interactive 4×2 Home Screen Widget** — control playback (Prev/Play-Pause/Next/Fav) AND browse/switch playlists directly from your Android home screen without opening the app.
+            - **Lock Screen MediaSession Controls & Custom Actions** — rich MediaStyle notification with artwork, seek bar, Favorite, and Switch Playlist actions, backed by a Foreground Service & native `MediaPlayer` fallback.
+            - **Quick Settings Tile & HyperOS Setup Guide** — instant lock-screen/shade toggle plus clear instructions in Settings for HyperOS lock screen notifications & unrestricted battery.
           files: Aura.apk
           prerelease: false
           make_latest: 'true'

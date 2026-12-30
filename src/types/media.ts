@@ -1,13 +1,15 @@
 export type ThemeMode = 'dark' | 'light' | 'auto' | 'amoled';
 
 export type ThemePresetId =
-  | 'neon-pulse'
   | 'amethyst-eclipse'
-  | 'starlight-sapphire'
   | 'cyberpunk-synth'
-  | 'quantum-emerald'
   | 'solar-ember'
+  | 'quantum-emerald'
+  | 'starlight-sapphire'
   | 'carbon-titanium'
+  | 'dark-vinyl-retro'
+  | 'classic-pure-white'
+  | 'neon-pulse'
   | 'neon-wave'
   | 'rose-porcelain'
   | 'frosted-glass'
@@ -15,6 +17,16 @@ export type ThemePresetId =
   | 'aurora-mesh'
   | 'nordic-paper'
   | 'cyber-sunset';
+
+export type VisualizerStyle =
+  | 'sine-neon'
+  | 'spectrum-bars'
+  | 'oscilloscope'
+  | 'micro-bars'
+  | 'radial-ring'
+  | 'pulse-wave'
+  | 'rainbow-bars'
+  | 'pastel-line';
 
 export interface ThemePresetMeta {
   id: ThemePresetId;
@@ -26,12 +38,24 @@ export interface ThemePresetMeta {
   accentHex: string;
   accent2Hex: string;
   accent3Hex: string;
+  playerStyle?: PlayerStyle;
+  visualizer?: VisualizerStyle;
+  artRadius?: string;
+  featured?: boolean;
   previewImg?: string;
 }
 
 export type BackgroundStyle = 'solid' | 'gradient' | 'blur' | 'aurora';
 
 export type PlayerStyle =
+  | 'amethyst-eclipse'
+  | 'cyberpunk-synth'
+  | 'solar-ember'
+  | 'quantum-emerald'
+  | 'starlight-sapphire'
+  | 'carbon-titanium'
+  | 'dark-vinyl-retro'
+  | 'classic-pure-white'
   | 'xiaomi'
   | 'neon-vinyl'
   | 'blush-minimal'

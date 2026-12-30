@@ -701,4 +701,75 @@ public class AuraMediaPlugin extends Plugin {
         }
         call.resolve();
     }
+
+    /**
+     * Sync active track metadata, progress, playing/favorite status & artwork
+     * to AuraMediaService (Lock Screen MediaSession, Notification, Quick Settings Tile & Widget).
+     */
+    @PluginMethod
+    public void syncPlaybackState(PluginCall call) {
+        try {
+            AuraPlaybackState st = AuraPlaybackState.get(getContext());
+            st.currentTrackId = call.getString("id", st.currentTrackId);
+            st.title = call.getString("title", st.title);
+            st.artist = call.getString("artist", st.artist);
+            st.album = call.getString("album", st.album);
+            st.contentUri = call.getString("contentUri", st.contentUri);
+            st.dataPath = call.getString("dataPath", st.dataPath);
+            st.durationMs = Math.round(call.getDouble("duration", 0.0) * 1000.0);
+            st.positionMs = Math.round(call.getDouble("position", 0.0) * 1000.0);
+            st.isPlaying = Boolean.TRUE.equals(call.getBoolean("isPlaying", false));
+            st.isFavorite = Boolean.TRUE.equals(call.getBoolean("favorite", false));
+
+            String plName = call.getString("playlistName", "");
+            if (plName != null && !plName.isEmpty()) {
+                st.activePlaylistName = plName;
+            }
+
+            String artDataUrl = call.getString("artwork", null);
+            if (artDataUrl != null) {
+                if (artDataUrl.startsWith("data:image") && artDataUrl.contains(",")) {
+                    try {
+                        String b64 = artDataUrl.substring(artDataUrl.indexOf(',') + 1);
+                        byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                        st.saveArtwork(getContext(), bytes);
+                    } catch (Exception ignored) {
+                        st.saveArtwork(getContext(), null);
+                    }
+                } else if (artDataUrl.isEmpty()) {
+                    st.saveArtwork(getContext(), null);
+                }
+            }
+
+            st.saveState(getContext());
+
+            Intent svc = new Intent(getContext(), AuraMediaService.class)
+                .setAction(AuraMediaService.ACTION_SYNC);
+            if (st.isPlaying && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(svc);
+            } else {
+                getContext().startService(svc);
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.resolve();
+        }
+    }
+
+    /**
+     * Sync playlists & track lookup map so Home Screen Widget & Lock Screen can browse/switch
+     * playlists and skip tracks immediately even when the WebView is closed.
+     */
+    @PluginMethod
+    public void syncLibrary(PluginCall call) {
+        try {
+            String playlistsJson = call.getString("playlistsJson", "[]");
+            String tracksJson = call.getString("tracksJson", "{}");
+            AuraPlaybackState.get(getContext()).saveLibrary(getContext(), playlistsJson, tracksJson);
+            AuraWidgetProvider.updateAll(getContext());
+            call.resolve();
+        } catch (Exception e) {
+            call.resolve();
+        }
+    }
 }

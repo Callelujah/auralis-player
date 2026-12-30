@@ -71,6 +71,21 @@ interface AuraMediaBridge {
   }) => Promise<NativeDeleteResult>;
   openAppSettings: () => Promise<void>;
   minimizeApp: () => Promise<void>;
+  syncPlaybackState: (opts: {
+    id: string;
+    title: string;
+    artist: string;
+    album: string;
+    contentUri?: string;
+    dataPath?: string;
+    duration: number;
+    position: number;
+    isPlaying: boolean;
+    favorite: boolean;
+    playlistName?: string;
+    artwork?: string;
+  }) => Promise<void>;
+  syncLibrary: (opts: { playlistsJson: string; tracksJson: string }) => Promise<void>;
 }
 
 declare global {
@@ -83,6 +98,7 @@ declare global {
       };
     };
     __auraHandleBack?: () => boolean;
+    __auraNativeCommand?: (cmd: string, value?: number | string) => void;
   }
 }
 
@@ -299,4 +315,53 @@ export function dispatchAuraBack(): boolean {
 
 if (typeof window !== 'undefined') {
   window.__auraHandleBack = dispatchAuraBack;
+}
+
+export function syncNativePlayback(opts: {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  contentUri?: string;
+  dataPath?: string;
+  duration: number;
+  position: number;
+  isPlaying: boolean;
+  favorite: boolean;
+  playlistName?: string;
+  artwork?: string;
+}): void {
+  const plugin = getNativeMediaPlugin();
+  if (!plugin || typeof plugin.syncPlaybackState !== 'function') return;
+  plugin.syncPlaybackState(opts).catch(() => {});
+}
+
+export function syncNativeLibrary(
+  playlists: { id: string; name: string; trackIds: string[] }[],
+  tracks: MediaTrack[]
+): void {
+  const plugin = getNativeMediaPlugin();
+  if (!plugin || typeof plugin.syncLibrary !== 'function') return;
+  const tracksObj: Record<string, unknown> = {};
+  for (const t of tracks) {
+    tracksObj[t.id] = {
+      title: t.title,
+      artist: t.artist,
+      album: t.album,
+      contentUri: t.nativeContentUri || '',
+      dataPath: t.nativeDataPath || '',
+      durationMs: Math.round((t.duration || 0) * 1000),
+      favorite: Boolean(t.favorite),
+    };
+  }
+  const allEntry = tracks.length > 0
+    ? [{ id: 'all-songs', name: 'All Songs', trackIds: tracks.map((t) => t.id) }]
+    : [];
+  const combined = [...allEntry, ...playlists.filter((p) => p.trackIds.length > 0)];
+  plugin
+    .syncLibrary({
+      playlistsJson: JSON.stringify(combined),
+      tracksJson: JSON.stringify(tracksObj),
+    })
+    .catch(() => {});
 }
