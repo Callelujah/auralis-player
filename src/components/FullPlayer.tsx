@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -24,7 +24,6 @@ import { Artwork } from './Artwork';
 import { ThemeVisualizer, RadialSpectrumRing } from './ThemeVisualizer';
 import { formatDuration } from '../services/formatSupport';
 import { PLAYER_STYLES } from '../services/defaults';
-import { audioEngine } from '../services/audioEngine';
 import { registerBackHandler } from '../services/nativeMedia';
 import type { VisualizerStyle } from '../types/media';
 
@@ -43,7 +42,6 @@ export const FullPlayer: React.FC = () => {
     shuffle,
     repeat,
     playbackRate,
-    engineType,
     queueIds,
     tracks,
     settings,
@@ -73,7 +71,6 @@ export const FullPlayer: React.FC = () => {
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
-  const legacyCanvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     if (!playerOpen) return;
@@ -86,41 +83,6 @@ export const FullPlayer: React.FC = () => {
       return false;
     });
   }, [playerOpen, stylePickerOpen, sleepMenuOpen, speedMenuOpen, panel]);
-
-  useEffect(() => {
-    if (!playerOpen || !isPlaying || !settings.audio.showVisualizer || settings.appearance.animationIntensity === 'off') return;
-    let raf = 0;
-    const data = new Uint8Array(64) as Uint8Array<ArrayBuffer>;
-    const draw = () => {
-      const canvas = legacyCanvasRef.current;
-      if (canvas) {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          const w = canvas.width;
-          const h = canvas.height;
-          ctx.clearRect(0, 0, w, h);
-          if (audioEngine.getAnalyserData(data)) {
-            const bars = 28;
-            const gap = 3;
-            const bw = (w - gap * (bars - 1)) / bars;
-            ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#FF3A98';
-            for (let i = 0; i < bars; i++) {
-              const v = data[i % data.length] / 255;
-              const bh = Math.max(3, v * h);
-              ctx.globalAlpha = 0.25 + v * 0.6;
-              ctx.beginPath();
-              ctx.roundRect(i * (bw + gap), h - bh, bw, bh, 3);
-              ctx.fill();
-            }
-            ctx.globalAlpha = 1;
-          }
-        }
-      }
-      raf = requestAnimationFrame(draw);
-    };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
-  }, [playerOpen, isPlaying, settings.audio.showVisualizer, settings.appearance.animationIntensity]);
 
   if (!playerOpen || !currentTrack) return null;
 
@@ -558,12 +520,6 @@ export const FullPlayer: React.FC = () => {
                 />
               </div>
             )}
-
-            {(style === 'xiaomi' || style === 'gradient') &&
-              settings.audio.showVisualizer &&
-              engineType !== 'native-html5' && (
-                <canvas ref={legacyCanvasRef} width={260} height={28} className="mt-1 opacity-90" />
-              )}
           </div>
         )}
 
@@ -689,38 +645,19 @@ export const FullPlayer: React.FC = () => {
             )}
           </div>
 
-          {/* Dedicated Theme Waveform Visualizer / Seek Bar */}
+          {/* Single Unified Interactive Waveform Seekbar (zero duplication) */}
           {visualizerVariant ? (
             <div className="space-y-1">
-              {isWhite && (
-                <div className={`flex justify-between text-[10px] font-medium tabular-nums ${mutedClass}`}>
-                  <span>{formatDuration(currentTime)}</span>
-                  <span>{formatDuration(totalDur)}</span>
-                </div>
-              )}
               <ThemeVisualizer
                 variant={visualizerVariant}
                 isPlaying={isPlaying}
                 progressPct={progressPct}
                 onSeekFraction={(frac) => seekTo(frac * totalDur)}
               />
-              {!isWhite && (
-                <div className={`flex justify-between text-[10px] font-medium tabular-nums ${mutedClass}`}>
-                  <span>{formatDuration(currentTime)}</span>
-                  <span>-{formatDuration(remaining)}</span>
-                </div>
-              )}
-              {isCyber && (
-                <div className="h-[3px] w-full rounded-full bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-150"
-                    style={{
-                      width: `${progressPct}%`,
-                      background: 'linear-gradient(90deg, #06B6D4, #8B5CF6, #EC4899)',
-                    }}
-                  />
-                </div>
-              )}
+              <div className={`flex justify-between text-[10px] font-medium tabular-nums ${mutedClass}`}>
+                <span>{formatDuration(currentTime)}</span>
+                <span>{isWhite ? formatDuration(totalDur) : `-${formatDuration(remaining)}`}</span>
+              </div>
             </div>
           ) : (
             <div className="space-y-1">

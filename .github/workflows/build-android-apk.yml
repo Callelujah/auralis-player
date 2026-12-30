@@ -142,7 +142,7 @@ jobs:
           gradle = open(gp, encoding="utf-8").read()
           build_num = max(1, int(os.environ.get("BUILD_NUM", "1")))
           gradle = re.sub(r"versionCode\s+\d+", f"versionCode {build_num}", gradle)
-          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.4.0"', gradle)
+          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.4.1"', gradle)
           if "androidx.media:media:" not in gradle:
               gradle = gradle.replace(
                   "dependencies {",
@@ -189,19 +189,17 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: aura-latest
-          name: Aura v2.4.0 — Android APK
+          name: Aura v2.4.1 — Android APK
           body: |
-            ## Aura v2.4.0 — Android APK
+            ## Aura v2.4.1 — Android APK
             **Developed by Mohannad Gamal**
 
             Download **`Aura.apk`** below and open it on your Android phone to install.
 
-            ### What's New in v2.4.0
-            - **New Glassmorphic Neon "A" App Icon** — extracted cleanly onto `#121318` dark adaptive icon background with full mipmaps (`mdpi`–`xxxhdpi`), round/squircle safe zone, and custom notification silhouette.
-            - **8 Full-Layout Theme Presets Engine** — **Amethyst Eclipse**, **Cyberpunk Synth**, **Solar Ember**, **Quantum Emerald**, **Starlight Sapphire**, **Carbon Titanium**, **Dark Vinyl Retro**, and **Classic Pure White**, each changing layout, artwork frame, live waveform/visualizer, typography, textures, and controls!
-            - **Interactive 4×2 Home Screen Widget** — control playback (Prev/Play-Pause/Next/Fav) AND browse/switch playlists directly from your Android home screen without opening the app.
-            - **Lock Screen MediaSession Controls & Custom Actions** — rich MediaStyle notification with artwork, seek bar, Favorite, and Switch Playlist actions, backed by a Foreground Service & native `MediaPlayer` fallback.
-            - **Quick Settings Tile & HyperOS Setup Guide** — instant lock-screen/shade toggle plus clear instructions in Settings for HyperOS lock screen notifications & unrestricted battery.
+            ### Fix in v2.4.1
+            - **Unified Waveform Seekbar (Zero Duplication)** — removed duplicate decorative lines/spectrum bars beneath or behind the seekbar/time counter; the seekbar itself is now the single interactive scrubber (lit played part + dim remaining part).
+            - **100% Real Audio Reactivity (No Fake Waves)** — removed all fake static/sinusoidal wave animations; waveforms & radial ring react strictly to real FFT/PCM audio energy from `AnalyserNode` and settle calmly when paused.
+            - **Graceful Calm Straight-Line Fallback** — when live audio FFT/PCM data isn't available, displays a clean, quiet straight seekbar instead of distracting random motion.
           files: Aura.apk
           prerelease: false
           make_latest: 'true'

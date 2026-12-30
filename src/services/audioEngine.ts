@@ -280,7 +280,22 @@ class AuraAudioEngine {
   public getAnalyserData(target: Uint8Array<ArrayBuffer>): boolean {
     if (!this.analyser || (!this.fxConnected && !this.usingDecodeFallback)) return false;
     this.analyser.getByteFrequencyData(target);
-    return true;
+    // Verify genuine non-zero audio energy so UI never animates on silence/unconnected streams
+    let energy = 0;
+    for (let i = 0; i < target.length; i++) {
+      energy += target[i];
+      if (energy > 8) return true;
+    }
+    return false;
+  }
+
+  public getTimeDomainData(target: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.analyser || (!this.fxConnected && !this.usingDecodeFallback)) return false;
+    this.analyser.getByteTimeDomainData(target);
+    for (let i = 0; i < target.length; i++) {
+      if (Math.abs(target[i] - 128) > 2) return true;
+    }
+    return false;
   }
 
   public async setOutputDevice(deviceId: string): Promise<boolean> {

@@ -1,7 +1,7 @@
 {
   "name": "aura-player",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.4.1",
   "type": "module",
   "description": "Aura — Premium Music & Video Player PWA by Mohannad Gamal",
   "scripts": {
