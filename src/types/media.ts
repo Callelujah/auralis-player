@@ -2,6 +2,14 @@ export type ThemeMode = 'dark' | 'light' | 'auto' | 'amoled';
 
 export type ThemePresetId =
   | 'neon-pulse'
+  | 'amethyst-eclipse'
+  | 'starlight-sapphire'
+  | 'cyberpunk-synth'
+  | 'quantum-emerald'
+  | 'solar-ember'
+  | 'carbon-titanium'
+  | 'neon-wave'
+  | 'rose-porcelain'
   | 'frosted-glass'
   | 'obsidian-gold'
   | 'aurora-mesh'
@@ -18,12 +26,15 @@ export interface ThemePresetMeta {
   accentHex: string;
   accent2Hex: string;
   accent3Hex: string;
+  previewImg?: string;
 }
 
 export type BackgroundStyle = 'solid' | 'gradient' | 'blur' | 'aurora';
 
 export type PlayerStyle =
   | 'xiaomi'
+  | 'neon-vinyl'
+  | 'blush-minimal'
   | 'minimalist'
   | 'large-art'
   | 'gradient'
@@ -78,6 +89,7 @@ export interface MediaTrack {
   playbackSupport: 'full' | 'partial' | 'fallback' | 'unsupported';
   nativeUrl?: string;
   nativeContentUri?: string;
+  nativeDataPath?: string;
   nativeMediaId?: string;
   albumId?: string;
 }
@@ -106,6 +118,7 @@ export interface VideoItem {
   playbackSupport: 'full' | 'partial' | 'unsupported';
   nativeUrl?: string;
   nativeContentUri?: string;
+  nativeDataPath?: string;
   nativeMediaId?: string;
 }
 
@@ -114,6 +127,7 @@ export interface Playlist {
   name: string;
   description?: string;
   trackIds: string[];
+  videoIds?: string[];
   createdAt: number;
   updatedAt: number;
   isSmart?: boolean;

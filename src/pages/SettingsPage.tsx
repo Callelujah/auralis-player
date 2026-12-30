@@ -8,7 +8,6 @@ import {
   Database,
   Download,
   Film,
-  Folder,
   FolderSync,
   Globe,
   HardDrive,
@@ -388,10 +387,10 @@ export const SettingsPage: React.FC = () => {
                 className="w-full px-3.5 py-3.5 flex items-center gap-3 text-left hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-hover)] transition-colors cursor-pointer"
               >
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
                   style={{ background: `${item.color}1F`, color: item.color }}
                 >
-                  <Icon className="w-[19px] h-[19px]" />
+                  <Icon className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -466,61 +465,75 @@ export const SettingsPage: React.FC = () => {
         <>
           {renderHeader(tr('secAppearance'), tr('secAppearanceDesc'))}
 
-          {/* 6 Modern Curated Themes */}
-          <section className="p-4 rounded-2xl surface-card space-y-3">
-            <span className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-accent" /> {tr('modernThemes')}
-            </span>
-            <div className="grid grid-cols-2 gap-2.5">
+          {/* Visual Themes Gallery (14 Curated Themes with Thumbnails & Live Mini Mockups) */}
+          <section className="p-3.5 rounded-2xl surface-card space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[var(--text)] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-accent" /> {tr('modernThemes')}
+              </span>
+              <span className="text-[10.5px] font-medium text-[var(--text-muted)]">
+                {THEME_PRESETS.length} themes
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {THEME_PRESETS.map((preset) => {
                 const active = app.themePreset === preset.id;
+                const label = tr(`theme_${preset.id.replace(/-/g, '_')}`);
                 return (
                   <button
                     key={preset.id}
                     onClick={() => applyThemePreset(preset.id)}
-                    className={`p-2.5 rounded-2xl text-left border transition-all cursor-pointer ${
+                    className={`group rounded-2xl overflow-hidden text-start border transition-all active:scale-[0.98] cursor-pointer flex flex-col ${
                       active
-                        ? 'border-accent ring-1 ring-[var(--accent)]'
+                        ? 'border-accent ring-2 ring-[var(--accent)]/60 shadow-lg'
                         : 'border-[var(--border)] hover:border-[var(--border-strong)]'
                     }`}
-                    style={{ background: preset.bgHex }}
+                    style={{ background: 'var(--bg-card)' }}
                   >
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center -space-x-1">
-                        <span
-                          className="w-5 h-5 rounded-full ring-2 ring-black/30"
-                          style={{ background: preset.accentHex }}
+                    <div
+                      className="relative aspect-[9/14] w-full overflow-hidden"
+                      style={{ background: preset.bgHex }}
+                    >
+                      {preset.previewImg ? (
+                        <img
+                          src={preset.previewImg}
+                          alt={label}
+                          loading="lazy"
+                          className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
                         />
-                        <span
-                          className="w-5 h-5 rounded-full ring-2 ring-black/30"
-                          style={{ background: preset.accent2Hex }}
-                        />
-                        <span
-                          className="w-5 h-5 rounded-full ring-2 ring-black/30"
-                          style={{ background: preset.cardHex }}
-                        />
-                      </div>
+                      ) : (
+                        <ThemeMiniMockup preset={preset} />
+                      )}
                       {active && (
                         <span
-                          className="w-5 h-5 rounded-full flex items-center justify-center text-white"
+                          className="absolute top-2 end-2 w-6 h-6 rounded-full flex items-center justify-center text-white shadow-md ring-2 ring-white/40"
                           style={{ background: preset.accentHex }}
                         >
-                          <Check className="w-3 h-3" />
+                          <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                         </span>
                       )}
+                      <div
+                        className="absolute inset-x-0 bottom-0 h-14 pointer-events-none"
+                        style={{
+                          background: preset.isLight
+                            ? 'linear-gradient(180deg, transparent, rgba(255,255,255,0.88))'
+                            : 'linear-gradient(180deg, transparent, rgba(5,6,12,0.88))',
+                        }}
+                      />
+                      <div className="absolute inset-x-2 bottom-2 flex items-center gap-1">
+                        <span className="w-2.5 h-2.5 rounded-full ring-1 ring-white/40" style={{ background: preset.accentHex }} />
+                        <span className="w-2.5 h-2.5 rounded-full ring-1 ring-white/40" style={{ background: preset.accent2Hex }} />
+                        <span className="w-2.5 h-2.5 rounded-full ring-1 ring-white/40" style={{ background: preset.accent3Hex }} />
+                      </div>
                     </div>
-                    <p
-                      className="text-xs font-bold truncate"
-                      style={{ color: preset.isLight ? '#1E293B' : '#F8FAFC' }}
-                    >
-                      {tr(`theme_${preset.id.replace('-', '_')}`)}
-                    </p>
-                    <p
-                      className="text-[10px] truncate mt-0.5"
-                      style={{ color: preset.isLight ? '#64748B' : 'rgba(248,250,252,0.65)' }}
-                    >
-                      {preset.isLight ? 'Light Editorial' : 'Dark Modern'}
-                    </p>
+                    <div className="px-2.5 py-2">
+                      <p className="text-[11.5px] font-bold text-[var(--text)] truncate leading-tight">
+                        {label}
+                      </p>
+                      <p className="text-[9.5px] text-[var(--text-muted)] truncate mt-0.5">
+                        {preset.isLight ? 'Light' : 'Dark'} • {preset.desc}
+                      </p>
+                    </div>
                   </button>
                 );
               })}
@@ -601,27 +614,49 @@ export const SettingsPage: React.FC = () => {
           {/* Layout, Font, Animation & Player Style */}
           <section className="p-4 rounded-2xl surface-card space-y-4">
             <div>
-              <span className="text-xs font-semibold text-[var(--text-secondary)] block mb-2">
-                {tr('playerStyle')}
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="flex items-center justify-between mb-2.5">
+                <span className="text-xs font-bold text-[var(--text)]">
+                  {tr('playerStyle')}
+                </span>
+                <span className="text-[10.5px] text-[var(--text-muted)]">{PLAYER_STYLES.length} styles</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {PLAYER_STYLES.map((ps) => {
                   const active = app.playerStyle === ps.id;
                   return (
                     <button
                       key={ps.id}
                       onClick={() => updateAppearance({ playerStyle: ps.id })}
-                      className={`p-3 rounded-2xl text-left border transition-all cursor-pointer ${
+                      className={`group rounded-2xl overflow-hidden text-start border transition-all active:scale-[0.98] cursor-pointer flex flex-col ${
                         active
-                          ? 'border-accent bg-accent-soft'
+                          ? 'border-accent ring-2 ring-[var(--accent)]/60 bg-accent-soft'
                           : 'border-[var(--border)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <p className="text-xs font-bold text-[var(--text)]">{ps.name}</p>
-                        {active && <Check className="w-3.5 h-3.5 text-accent" />}
+                      <div className="relative aspect-[9/14] w-full overflow-hidden bg-[#090B12]">
+                        {ps.previewImg ? (
+                          <img
+                            src={ps.previewImg}
+                            alt={ps.name}
+                            loading="lazy"
+                            className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+                          />
+                        ) : (
+                          <PlayerStyleMiniMockup styleId={ps.id} accent={app.accentColor} />
+                        )}
+                        {active && (
+                          <span
+                            className="absolute top-1.5 end-1.5 w-5 h-5 rounded-full flex items-center justify-center text-white shadow ring-2 ring-white/40"
+                            style={{ background: 'var(--accent)' }}
+                          >
+                            <Check className="w-3 h-3" strokeWidth={2.5} />
+                          </span>
+                        )}
                       </div>
-                      <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">{ps.desc}</p>
+                      <div className="px-2 py-2">
+                        <p className="text-[11px] font-bold text-[var(--text)] truncate leading-tight">{ps.name}</p>
+                        <p className="text-[9px] text-[var(--text-muted)] truncate mt-0.5">{ps.desc}</p>
+                      </div>
                     </button>
                   );
                 })}
@@ -1166,7 +1201,7 @@ export const SettingsPage: React.FC = () => {
             <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold text-[var(--text)]">Service Worker & App Shell</p>
-                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.2.0</p>
+                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.3.0</p>
               </div>
               <button
                 onClick={handleCheckUpdates}
@@ -1332,3 +1367,196 @@ const SegmentedRow: React.FC<{
     </div>
   </div>
 );
+
+const ThemeMiniMockup: React.FC<{
+  preset: (typeof THEME_PRESETS)[number];
+}> = ({ preset }) => {
+  const ink = preset.isLight ? '#1E293B' : '#F8FAFC';
+  const muted = preset.isLight ? 'rgba(30,41,59,0.28)' : 'rgba(248,250,252,0.22)';
+  return (
+    <div
+      className="w-full h-full p-2.5 flex flex-col justify-between relative overflow-hidden"
+      style={{
+        background: `radial-gradient(circle at 30% 15%, ${preset.accentHex}44, transparent 58%), radial-gradient(circle at 80% 75%, ${preset.accent2Hex}38, transparent 58%), ${preset.bgHex}`,
+      }}
+    >
+      {/* Mini phone top bar */}
+      <div className="flex items-center justify-between opacity-80">
+        <span className="w-5 h-1 rounded-full" style={{ background: muted }} />
+        <span className="text-[7px] font-bold tracking-wider" style={{ color: ink }}>
+          AURA
+        </span>
+        <span className="w-2 h-2 rounded-full" style={{ background: muted }} />
+      </div>
+
+      {/* Mini glowing artwork disc */}
+      <div className="flex-1 flex flex-col items-center justify-center gap-2">
+        <div
+          className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg relative"
+          style={{
+            background: `linear-gradient(135deg, ${preset.accentHex}, ${preset.accent2Hex})`,
+            boxShadow: `0 6px 20px ${preset.accentHex}55`,
+          }}
+        >
+          <div className="w-6 h-6 rounded-full border-2 border-white/75 flex items-center justify-center">
+            <div className="w-2 h-2 rounded-full bg-white/85" />
+          </div>
+        </div>
+        {/* Title lines */}
+        <div className="w-3/4 h-1.5 rounded-full" style={{ background: ink, opacity: 0.78 }} />
+        <div className="w-1/2 h-1 rounded-full" style={{ background: muted }} />
+      </div>
+
+      {/* Mini waveform & transport */}
+      <div className="space-y-2 pb-4">
+        <div className="flex items-center justify-center gap-[2px] h-4">
+          {[35, 65, 95, 50, 85, 100, 60, 40, 75, 55, 30, 45, 70, 40, 25].map((h, i) => (
+            <span
+              key={i}
+              className="w-[2.5px] rounded-full"
+              style={{
+                height: `${h}%`,
+                background:
+                  i < 8
+                    ? `linear-gradient(180deg, ${preset.accentHex}, ${preset.accent2Hex})`
+                    : muted,
+              }}
+            />
+          ))}
+        </div>
+        <div className="flex items-center justify-center gap-2.5">
+          <span className="w-2 h-2 rounded-full" style={{ background: muted }} />
+          <span
+            className="w-6 h-6 rounded-full flex items-center justify-center shadow"
+            style={{
+              background: preset.accentHex,
+              boxShadow: `0 3px 12px ${preset.accentHex}66`,
+            }}
+          >
+            <span className="w-0 h-0 border-y-[3px] border-y-transparent border-s-[5px] border-s-white ms-0.5" />
+          </span>
+          <span className="w-2 h-2 rounded-full" style={{ background: muted }} />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const PlayerStyleMiniMockup: React.FC<{ styleId: string; accent: string }> = ({
+  styleId,
+  accent,
+}) => {
+  if (styleId === 'amoled') {
+    return (
+      <div className="w-full h-full bg-black p-2.5 flex flex-col items-center justify-between">
+        <span className="w-6 h-1 rounded-full bg-white/25" />
+        <div
+          className="w-14 h-14 rounded-full p-1 flex items-center justify-center"
+          style={{ border: `2px solid ${accent}` }}
+        >
+          <div className="w-full h-full rounded-full bg-zinc-900 border border-white/15" />
+        </div>
+        <div className="w-full space-y-2 pb-1">
+          <div className="h-1 rounded-full bg-white/15 overflow-hidden">
+            <div className="w-2/3 h-full rounded-full" style={{ background: accent }} />
+          </div>
+          <div className="flex justify-center">
+            <span className="w-6 h-6 rounded-full" style={{ background: accent }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (styleId === 'vinyl') {
+    return (
+      <div className="w-full h-full bg-gradient-to-b from-[#1e1928] to-[#0b0a0f] p-2.5 flex flex-col items-center justify-between relative">
+        <span className="w-6 h-1 rounded-full bg-white/30" />
+        <div
+          className="w-14 h-14 rounded-full flex items-center justify-center shadow-lg border border-white/10"
+          style={{
+            background:
+              'repeating-radial-gradient(circle, #18181b 0px, #18181b 2px, #27272e 3px, #111 4px)',
+          }}
+        >
+          <div
+            className="w-6 h-6 rounded-full"
+            style={{ background: `linear-gradient(135deg, ${accent}, #6366f1)` }}
+          />
+        </div>
+        <div className="absolute top-6 end-3 w-0.5 h-8 bg-zinc-300 rotate-12 rounded-full" />
+        <div className="w-full space-y-2 pb-1">
+          <div className="w-3/4 h-1 mx-auto rounded-full bg-white/60" />
+          <div className="flex justify-center">
+            <span className="w-6 h-6 rounded-full" style={{ background: accent }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (styleId === 'large-art') {
+    return (
+      <div className="w-full h-full bg-[#09090D] relative flex flex-col justify-end p-2.5 overflow-hidden">
+        <div
+          className="absolute inset-x-0 top-0 h-[72%]"
+          style={{ background: `linear-gradient(145deg, ${accent}, #4F46E5 60%, #09090D)` }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/30 to-[#09090D]" />
+        <div className="relative z-10 space-y-1.5 pb-1">
+          <div className="w-3/4 h-1.5 rounded-full bg-white/90" />
+          <div className="w-1/2 h-1 rounded-full bg-white/45" />
+          <div className="h-1 rounded-full bg-white/20 overflow-hidden mt-2">
+            <div className="w-1/2 h-full rounded-full" style={{ background: accent }} />
+          </div>
+          <div className="flex justify-center pt-1">
+            <span className="w-6 h-6 rounded-full bg-white" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  if (styleId === 'minimalist') {
+    return (
+      <div className="w-full h-full bg-[#f5f5f7] p-2.5 flex flex-col items-center justify-between">
+        <span className="w-6 h-1 rounded-full bg-slate-300" />
+        <div className="w-12 h-12 rounded-md bg-gradient-to-br from-slate-700 to-slate-900 shadow-md" />
+        <div className="w-full space-y-2 pb-1">
+          <div className="w-3/4 h-1.5 mx-auto rounded-full bg-slate-800" />
+          <div className="h-0.5 rounded-full bg-slate-300 overflow-hidden">
+            <div className="w-1/2 h-full" style={{ background: accent }} />
+          </div>
+          <div className="flex justify-center">
+            <span className="w-5 h-5 rounded-full bg-slate-900" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+  // xiaomi / Aura Signature default mockup
+  return (
+    <div
+      className="w-full h-full p-2.5 flex flex-col items-center justify-between"
+      style={{
+        background: `radial-gradient(circle at 50% 28%, ${accent}66, transparent 60%), #0B0B12`,
+      }}
+    >
+      <div className="flex gap-1">
+        <span className="w-3 h-1 rounded-full bg-white/75" />
+        <span className="w-3 h-1 rounded-full bg-white/25" />
+        <span className="w-3 h-1 rounded-full bg-white/25" />
+      </div>
+      <div
+        className="w-13 h-13 rounded-2xl shadow-xl border border-white/20"
+        style={{ background: `linear-gradient(135deg, ${accent}, #6366f1)` }}
+      />
+      <div className="w-full space-y-2 pb-1">
+        <div className="w-3/4 h-1.5 rounded-full bg-white/85" />
+        <div className="h-1 rounded-full bg-white/20 overflow-hidden">
+          <div className="w-3/5 h-full rounded-full" style={{ background: accent }} />
+        </div>
+        <div className="flex justify-center">
+          <span className="w-6 h-6 rounded-full" style={{ background: accent }} />
+        </div>
+      </div>
+    </div>
+  );
+};

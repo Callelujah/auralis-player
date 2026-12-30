@@ -1,6 +1,9 @@
 package com.mohannadgamal.aura;
 
 import android.Manifest;
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.app.RecoverableSecurityException;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.Intent;
@@ -22,13 +25,18 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -37,12 +45,33 @@ import java.util.concurrent.Executors;
     permissions = {
         @Permission(alias = "audio", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
         @Permission(alias = "video", strings = { Manifest.permission.READ_MEDIA_VIDEO }),
-        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
+        @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+        @Permission(alias = "writeStorage", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE })
     }
 )
 public class AuraMediaPlugin extends Plugin {
 
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
+
+    // Folders/album names that Android MediaStore frequently assigns shared/wrong album art to
+    private static final Set<String> GENERIC_NAMES = new HashSet<>(Arrays.asList(
+        "", "<unknown>", "unknown", "unknown album", "single / unknown album",
+        "download", "downloads", "music", "audio", "sounds", "recordings",
+        "voice recorder", "whatsapp audio", "whatsapp voice notes", "media",
+        "telegram", "telegram audio", "received", "dcim", "movies", "video",
+        "videos", "0", "emulated", "storage", "sdcard", "files", "misc"
+    ));
+
+    private static final String[] COVER_FILENAMES = new String[] {
+        "cover.jpg", "cover.jpeg", "cover.png",
+        "folder.jpg", "folder.jpeg", "folder.png",
+        "album.jpg", "album.png", "front.jpg", "artwork.jpg"
+    };
+
+    private boolean isGenericName(String s) {
+        if (s == null) return true;
+        return GENERIC_NAMES.contains(s.trim().toLowerCase(Locale.ROOT));
+    }
 
     private boolean isAudioGranted() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -138,13 +167,7 @@ public class AuraMediaPlugin extends Plugin {
             : "";
     }
 
-    private String getFolderName(String dataPath, String relativePath) {
-        if (relativePath != null && !relativePath.trim().isEmpty()) {
-            String clean = relativePath.trim();
-            if (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
-            int slash = clean.lastIndexOf('/');
-            return slash >= 0 ? clean.substring(slash + 1) : clean;
-        }
+    private String getFolderName(String dataPath) {
         if (dataPath != null && !dataPath.isEmpty()) {
             File parent = new File(dataPath).getParentFile();
             if (parent != null && parent.getName() != null && !parent.getName().isEmpty()) {
@@ -166,7 +189,7 @@ public class AuraMediaPlugin extends Plugin {
             JSArray videos = new JSArray();
             ContentResolver resolver = getContext().getContentResolver();
 
-            // 1. Scan ALL Audio Files (MP3, OPUS, OGG, FLAC, WAV, AAC, M4A, AMR, WMA, etc.)
+            // 1. Scan ALL Audio Files
             if (isAudioGranted()) {
                 String[] audioCols = new String[] {
                     MediaStore.Audio.Media._ID,
@@ -215,7 +238,6 @@ public class AuraMediaPlugin extends Plugin {
                             int isAlarm = alarmCol >= 0 ? cursor.getInt(alarmCol) : 0;
                             int isRing = ringCol >= 0 ? cursor.getInt(ringCol) : 0;
 
-                            // Skip system notifications/alarms/ringtones & empty files
                             if (size <= 0) continue;
                             if ((isNotif == 1 || isAlarm == 1 || isRing == 1) && durMs < 15000) continue;
 
@@ -264,7 +286,8 @@ public class AuraMediaPlugin extends Plugin {
                             item.put("duration", durMs / 1000.0);
                             item.put("fileSize", size);
                             item.put("fileName", fileName);
-                            item.put("folderPath", getFolderName(dataPath, null));
+                            item.put("folderPath", getFolderName(dataPath));
+                            item.put("dataPath", dataPath != null ? dataPath : "");
                             item.put("extension", ext.isEmpty() ? "audio" : ext);
                             item.put("mimeType", mime != null ? mime : "audio/*");
                             item.put("dateAdded", dateAddedSec > 0 ? dateAddedSec * 1000L : System.currentTimeMillis());
@@ -278,7 +301,7 @@ public class AuraMediaPlugin extends Plugin {
                 }
             }
 
-            // 2. Scan ALL Video Files (MP4, MKV, WebM, MOV, AVI, 3GP, M4V, OGV, etc.)
+            // 2. Scan ALL Video Files
             if (isVideoGranted()) {
                 String[] videoCols = new String[] {
                     MediaStore.Video.Media._ID,
@@ -351,7 +374,8 @@ public class AuraMediaPlugin extends Plugin {
                             item.put("id", String.valueOf(id));
                             item.put("title", title.trim());
                             item.put("fileName", fileName);
-                            item.put("folderPath", getFolderName(dataPath, null));
+                            item.put("folderPath", getFolderName(dataPath));
+                            item.put("dataPath", dataPath != null ? dataPath : "");
                             item.put("extension", ext.isEmpty() ? "video" : ext);
                             item.put("mimeType", mime != null ? mime : "video/*");
                             item.put("fileSize", size);
@@ -375,11 +399,20 @@ public class AuraMediaPlugin extends Plugin {
         });
     }
 
+    /**
+     * Strict Authentic Artwork Resolution (fixes random/shared album art bug!):
+     * Priority 1: File's own embedded artwork (MediaMetadataRetriever.getEmbeddedPicture).
+     * Priority 2: Dedicated album cover image inside a NON-generic album folder (cover.jpg, folder.jpg...).
+     * Priority 3: MediaStore albumart URI ONLY if the file belongs to a REAL non-generic album name.
+     * Fallback: Returns empty dataUrl so UI renders the unified Aura default artwork.
+     */
     @PluginMethod
     public void getThumbnail(PluginCall call) {
         String id = call.getString("id", "");
         String type = call.getString("type", "audio");
         String albumId = call.getString("albumId", "");
+        String albumName = call.getString("albumName", "");
+        String dataPath = call.getString("dataPath", "");
         String contentUriStr = call.getString("contentUri", "");
 
         if (id == null || id.isEmpty()) {
@@ -400,29 +433,24 @@ public class AuraMediaPlugin extends Plugin {
                         Long.parseLong(id)
                     );
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    try {
-                        bmp = resolver.loadThumbnail(uri, new Size(256, 256), null);
-                    } catch (Exception ignored) {
+                if ("video".equals(type)) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        try {
+                            bmp = resolver.loadThumbnail(uri, new Size(256, 256), null);
+                        } catch (Exception ignored) {}
                     }
-                }
-
-                if (bmp == null && "audio".equals(type) && albumId != null && !albumId.isEmpty()) {
-                    try {
-                        Uri artUri = ContentUris.withAppendedId(
-                            Uri.parse("content://media/external/audio/albumart"),
-                            Long.parseLong(albumId)
-                        );
-                        try (InputStream is = resolver.openInputStream(artUri)) {
-                            if (is != null) {
-                                bmp = BitmapFactory.decodeStream(is);
-                            }
+                    if (bmp == null) {
+                        MediaMetadataRetriever mmr = new MediaMetadataRetriever();
+                        try {
+                            mmr.setDataSource(getContext(), uri);
+                            bmp = mmr.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                        } catch (Exception ignored) {
+                        } finally {
+                            try { mmr.release(); } catch (Exception ignored) {}
                         }
-                    } catch (Exception ignored) {
                     }
-                }
-
-                if (bmp == null && "audio".equals(type)) {
+                } else {
+                    // Priority 1: Embedded artwork directly inside THIS exact audio file (ID3 / FLAC / M4A / OGG)
                     MediaMetadataRetriever mmr = new MediaMetadataRetriever();
                     try {
                         mmr.setDataSource(getContext(), uri);
@@ -431,8 +459,48 @@ public class AuraMediaPlugin extends Plugin {
                             bmp = BitmapFactory.decodeByteArray(pic, 0, pic.length);
                         }
                     } catch (Exception ignored) {
+                        if (dataPath != null && !dataPath.isEmpty()) {
+                            try {
+                                mmr.setDataSource(dataPath);
+                                byte[] pic = mmr.getEmbeddedPicture();
+                                if (pic != null && pic.length > 0) {
+                                    bmp = BitmapFactory.decodeByteArray(pic, 0, pic.length);
+                                }
+                            } catch (Exception ignored2) {}
+                        }
                     } finally {
                         try { mmr.release(); } catch (Exception ignored) {}
+                    }
+
+                    // Priority 2: Folder cover ONLY if inside a dedicated non-generic album folder
+                    if (bmp == null && dataPath != null && !dataPath.isEmpty()) {
+                        try {
+                            File parent = new File(dataPath).getParentFile();
+                            if (parent != null && !isGenericName(parent.getName())) {
+                                for (String fn : COVER_FILENAMES) {
+                                    File candidate = new File(parent, fn);
+                                    if (candidate.exists() && candidate.isFile() && candidate.canRead()) {
+                                        bmp = BitmapFactory.decodeFile(candidate.getAbsolutePath());
+                                        if (bmp != null) break;
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) {}
+                    }
+
+                    // Priority 3: MediaStore albumart ONLY for genuine non-generic album names
+                    if (bmp == null && albumId != null && !albumId.isEmpty() && !isGenericName(albumName)) {
+                        try {
+                            Uri artUri = ContentUris.withAppendedId(
+                                Uri.parse("content://media/external/audio/albumart"),
+                                Long.parseLong(albumId)
+                            );
+                            try (InputStream is = resolver.openInputStream(artUri)) {
+                                if (is != null) {
+                                    bmp = BitmapFactory.decodeStream(is);
+                                }
+                            }
+                        } catch (Exception ignored) {}
                     }
                 }
 
@@ -450,15 +518,166 @@ public class AuraMediaPlugin extends Plugin {
                         );
                     }
                     ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                    bmp.compress(Bitmap.CompressFormat.JPEG, 76, baos);
+                    bmp.compress(Bitmap.CompressFormat.JPEG, 78, baos);
                     String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
                     call.resolve(new JSObject().put("dataUrl", "data:image/jpeg;base64," + b64));
                     return;
                 }
-            } catch (Exception ignored) {
-            }
+            } catch (Exception ignored) {}
             call.resolve(new JSObject().put("dataUrl", ""));
         });
+    }
+
+    /**
+     * Delete an audio or video file permanently from Android device storage.
+     * - Android 11+ (API 30+): uses MediaStore.createDeleteRequest() system consent prompt.
+     * - Android 10 (API 29): catches RecoverableSecurityException and launches system prompt.
+     * - Android <= 9 (API <= 28): requests WRITE_EXTERNAL_STORAGE if missing, then deletes.
+     */
+    @PluginMethod
+    public void deleteMedia(PluginCall call) {
+        String id = call.getString("id", "");
+        String type = call.getString("type", "audio");
+        String contentUriStr = call.getString("contentUri", "");
+        String dataPath = call.getString("dataPath", "");
+
+        if (id == null || id.isEmpty()) {
+            call.reject("Missing media ID");
+            return;
+        }
+
+        Uri uri = !contentUriStr.isEmpty()
+            ? Uri.parse(contentUriStr)
+            : ContentUris.withAppendedId(
+                "video".equals(type)
+                    ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                    : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                Long.parseLong(id)
+            );
+
+        ContentResolver resolver = getContext().getContentResolver();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                PendingIntent pi = MediaStore.createDeleteRequest(resolver, Collections.singletonList(uri));
+                getActivity().runOnUiThread(() -> {
+                    try {
+                        bridge.getActivity().startIntentSenderForResult(
+                            pi.getIntentSender(),
+                            DELETE_REQUEST_CODE,
+                            null, 0, 0, 0
+                        );
+                        pendingDeleteCall = call;
+                        call.setKeepAlive(true);
+                    } catch (Exception e) {
+                        call.resolve(new JSObject().put("deleted", false).put("error", e.getMessage()));
+                    }
+                });
+            } catch (Exception e) {
+                call.resolve(new JSObject().put("deleted", false).put("error", e.getMessage()));
+            }
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            try {
+                int rows = resolver.delete(uri, null, null);
+                call.resolve(new JSObject().put("deleted", rows > 0));
+            } catch (RecoverableSecurityException rse) {
+                try {
+                    getActivity().runOnUiThread(() -> {
+                        try {
+                            bridge.getActivity().startIntentSenderForResult(
+                                rse.getUserAction().getActionIntent().getIntentSender(),
+                                DELETE_REQUEST_CODE,
+                                null, 0, 0, 0
+                            );
+                            pendingDeleteCall = call;
+                            pendingDeleteUri = uri;
+                            call.setKeepAlive(true);
+                        } catch (Exception ex) {
+                            call.resolve(new JSObject().put("deleted", false).put("error", ex.getMessage()));
+                        }
+                    });
+                } catch (Exception ex) {
+                    call.resolve(new JSObject().put("deleted", false).put("error", ex.getMessage()));
+                }
+            } catch (Exception e) {
+                call.resolve(new JSObject().put("deleted", false).put("error", e.getMessage()));
+            }
+            return;
+        }
+
+        // Android 9 and below: require WRITE_EXTERNAL_STORAGE
+        if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissionForAlias("writeStorage", call, "onWritePermissionForDelete");
+            return;
+        }
+
+        performLegacyDelete(call, resolver, uri, dataPath);
+    }
+
+    private static final int DELETE_REQUEST_CODE = 42091;
+    private PluginCall pendingDeleteCall = null;
+    private Uri pendingDeleteUri = null;
+
+    @PermissionCallback
+    private void onWritePermissionForDelete(PluginCall call) {
+        if (ContextCompat.checkSelfPermission(getContext(), Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            call.resolve(new JSObject().put("deleted", false).put("needsPermission", true));
+            return;
+        }
+        String id = call.getString("id", "");
+        String type = call.getString("type", "audio");
+        String contentUriStr = call.getString("contentUri", "");
+        String dataPath = call.getString("dataPath", "");
+        Uri uri = !contentUriStr.isEmpty()
+            ? Uri.parse(contentUriStr)
+            : ContentUris.withAppendedId(
+                "video".equals(type)
+                    ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                    : MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                Long.parseLong(id)
+            );
+        performLegacyDelete(call, getContext().getContentResolver(), uri, dataPath);
+    }
+
+    private void performLegacyDelete(PluginCall call, ContentResolver resolver, Uri uri, String dataPath) {
+        try {
+            int rows = resolver.delete(uri, null, null);
+            boolean fileDeleted = false;
+            if (dataPath != null && !dataPath.isEmpty()) {
+                File f = new File(dataPath);
+                if (f.exists()) fileDeleted = f.delete();
+            }
+            call.resolve(new JSObject().put("deleted", rows > 0 || fileDeleted));
+        } catch (Exception e) {
+            call.resolve(new JSObject().put("deleted", false).put("error", e.getMessage()));
+        }
+    }
+
+    @Override
+    protected void handleOnActivityResult(int requestCode, int resultCode, Intent data) {
+        super.handleOnActivityResult(requestCode, resultCode, data);
+        if (requestCode == DELETE_REQUEST_CODE && pendingDeleteCall != null) {
+            PluginCall call = pendingDeleteCall;
+            Uri retryUri = pendingDeleteUri;
+            pendingDeleteCall = null;
+            pendingDeleteUri = null;
+            if (resultCode == Activity.RESULT_OK) {
+                if (retryUri != null && Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                    try {
+                        getContext().getContentResolver().delete(retryUri, null, null);
+                    } catch (Exception ignored) {}
+                }
+                call.resolve(new JSObject().put("deleted", true));
+            } else {
+                call.resolve(new JSObject().put("deleted", false).put("cancelled", true));
+            }
+            call.setKeepAlive(false);
+        }
     }
 
     @PluginMethod

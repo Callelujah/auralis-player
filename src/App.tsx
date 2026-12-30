@@ -9,6 +9,7 @@ import { AddToPlaylistModal } from './components/AddToPlaylistModal';
 import { EqualizerModal } from './components/EqualizerModal';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { InstallGuideModal } from './components/InstallGuideModal';
+import { ConfirmDeleteModal } from './components/ConfirmDeleteModal';
 import { HomePage } from './pages/HomePage';
 import { MusicLibraryPage } from './pages/MusicLibraryPage';
 import { VideosPage } from './pages/VideosPage';
@@ -16,7 +17,17 @@ import { PlaylistsPage } from './pages/PlaylistsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 const AppShell: React.FC = () => {
-  const { activeTab, currentTrack, settings, toasts, ready } = useApp();
+  const {
+    activeTab,
+    currentTrack,
+    settings,
+    toasts,
+    ready,
+    deleteTarget,
+    deletingMedia,
+    cancelDeleteTarget,
+    confirmDeleteTarget,
+  } = useApp();
 
   const bgClass =
     settings.appearance.backgroundStyle === 'solid'
@@ -71,6 +82,13 @@ const AppShell: React.FC = () => {
       <EqualizerModal />
       <InstallGuideModal />
       <WelcomeScreen />
+      <ConfirmDeleteModal
+        target={deleteTarget}
+        busy={deletingMedia}
+        isAr={settings.language === 'ar'}
+        onCancel={cancelDeleteTarget}
+        onConfirm={confirmDeleteTarget}
+      />
 
       {/* Toast Stack */}
       <div className="fixed top-4 inset-x-4 z-[60] flex flex-col items-center gap-2 pointer-events-none">

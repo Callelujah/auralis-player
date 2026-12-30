@@ -22,6 +22,7 @@ interface RawNativeTrack {
   mimeType: string;
   dateAdded: number;
   albumId?: string;
+  dataPath?: string;
   contentUri?: string;
   url: string;
 }
@@ -31,6 +32,7 @@ interface RawNativeVideo {
   title: string;
   fileName: string;
   folderPath: string;
+  dataPath?: string;
   extension: string;
   mimeType: string;
   fileSize: number;
@@ -42,6 +44,13 @@ interface RawNativeVideo {
   url: string;
 }
 
+export interface NativeDeleteResult {
+  deleted: boolean;
+  cancelled?: boolean;
+  needsPermission?: boolean;
+  error?: string;
+}
+
 interface AuraMediaBridge {
   checkAccess: () => Promise<NativePermissionResult>;
   requestAccess: () => Promise<NativePermissionResult>;
@@ -50,8 +59,16 @@ interface AuraMediaBridge {
     id: string;
     type: 'audio' | 'video';
     albumId?: string;
+    albumName?: string;
+    dataPath?: string;
     contentUri?: string;
   }) => Promise<{ dataUrl: string }>;
+  deleteMedia: (opts: {
+    id: string;
+    type: 'audio' | 'video';
+    contentUri?: string;
+    dataPath?: string;
+  }) => Promise<NativeDeleteResult>;
   openAppSettings: () => Promise<void>;
   minimizeApp: () => Promise<void>;
 }
@@ -153,6 +170,7 @@ export async function scanNativeDeviceMedia(
       playbackSupport: detectAudioSupport(ext),
       nativeUrl: raw.url,
       nativeContentUri: raw.contentUri,
+      nativeDataPath: raw.dataPath,
       nativeMediaId: raw.id,
       albumId: raw.albumId,
     };
@@ -186,6 +204,7 @@ export async function scanNativeDeviceMedia(
       playbackSupport: detectVideoSupport(ext),
       nativeUrl: raw.url,
       nativeContentUri: raw.contentUri,
+      nativeDataPath: raw.dataPath,
       nativeMediaId: raw.id,
     };
   });
@@ -197,17 +216,39 @@ export async function scanNativeDeviceMedia(
   return { tracks, videos };
 }
 
-// Thumbnail cache & queue so scrolling stays silky smooth
+// Thumbnail cache strictly keyed by exact mediaId (NEVER shared by albumId!)
 const thumbCache = new Map<string, string>();
 const thumbInFlight = new Map<string, Promise<string>>();
+
+export function clearNativeThumbCache(): void {
+  thumbCache.clear();
+  thumbInFlight.clear();
+}
+
+export async function deleteNativeMediaFile(opts: {
+  id: string;
+  type: 'audio' | 'video';
+  contentUri?: string;
+  dataPath?: string;
+}): Promise<NativeDeleteResult> {
+  const plugin = getNativeMediaPlugin();
+  if (!plugin) return { deleted: false, error: 'Native plugin unavailable' };
+  try {
+    return await plugin.deleteMedia(opts);
+  } catch (e) {
+    return { deleted: false, error: e instanceof Error ? e.message : 'Delete failed' };
+  }
+}
 
 export async function fetchNativeThumbnail(
   mediaId: string,
   type: 'audio' | 'video',
   albumId?: string,
-  contentUri?: string
+  contentUri?: string,
+  albumName?: string,
+  dataPath?: string
 ): Promise<string> {
-  const key = `${type}:${albumId && type === 'audio' ? `alb-${albumId}` : mediaId}`;
+  const key = `${type}:${mediaId}`;
   if (thumbCache.has(key)) return thumbCache.get(key)!;
   if (thumbInFlight.has(key)) return thumbInFlight.get(key)!;
 
@@ -215,7 +256,7 @@ export async function fetchNativeThumbnail(
   if (!plugin) return '';
 
   const p = plugin
-    .getThumbnail({ id: mediaId, type, albumId, contentUri })
+    .getThumbnail({ id: mediaId, type, albumId, albumName, dataPath, contentUri })
     .then((res) => {
       const url = res?.dataUrl || '';
       thumbCache.set(key, url);

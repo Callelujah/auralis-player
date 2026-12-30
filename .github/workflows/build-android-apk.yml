@@ -147,6 +147,7 @@ jobs:
               '    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\n'
               '    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />\n'
               '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n'
+              '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n'
               '    <uses-permission android:name="android.permission.WAKE_LOCK" />\n'
               '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
           )
@@ -164,7 +165,7 @@ jobs:
           gradle = open(gp, encoding="utf-8").read()
           build_num = max(1, int(os.environ.get("BUILD_NUM", "1")))
           gradle = re.sub(r"versionCode\s+\d+", f"versionCode {build_num}", gradle)
-          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.2.0"', gradle)
+          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.3.0"', gradle)
           open(gp, "w", encoding="utf-8").write(gradle)
 
           # 3. Dark status bar / window background to prevent white flash
@@ -205,19 +206,21 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: aura-latest
-          name: Aura v2.2.0 — Android APK
+          name: Aura v2.3.0 — Android APK
           body: |
-            ## Aura v2.2.0 — Android APK
+            ## Aura v2.3.0 — Android APK
             **Developed by Mohannad Gamal**
 
             Download **`Aura.apk`** below and open it on your Android phone to install.
             *(If Android asks, enable "Install unknown apps" for your browser/file manager once.)*
 
-            ### What's New in v2.2.0
-            - **Automatic Native Android Media Scan (MediaStore)** — requests Audio & Video permission on launch and automatically brings all songs & videos (`OPUS`, `MP3`, `FLAC`, `WAV`, `M4A`, `OGG`, `AAC`, `MP4`, `MKV`, `WebM`, `MOV`) into Aura!
-            - **Zero Manual File Upload UI** — completely removed manual import/upload buttons.
-            - **Fixed Android Back Button** — closes open menus, modals, players, Settings sections, and sub-pages step-by-step back to Home instead of exiting immediately (and minimizes cleanly while music keeps playing!).
-            - **Direct native streaming playback** with fast seek and lazy album art / video thumbnails.
+            ### What's New in v2.3.0
+            - **Visual Themes & Player Interfaces Gallery** — 14 curated themes (including Neon Wave, Amethyst Eclipse, Starlight Sapphire, Cyberpunk Synth, Quantum Emerald, Solar Ember, Carbon Titanium & Rose Porcelain) and 8 player styles displayed as visual preview cards!
+            - **2 New Player Styles** — **Neon Vinyl** (glowing neon turntable, tonearm & waveform ring) and **Blush Porcelain** (minimal halo disc, rose wave line & Up Next sheet).
+            - **Balanced Smaller Core Icons** — cleaner, more spacious icons across Home, lists, Mini-Player, Settings, and Full Player.
+            - **Custom Playlists for Audio & Video** — freely create/rename playlists and add or remove both songs and videos.
+            - **In-App File Deletion with Android Permissions** — delete audio/video files directly from Aura using `MediaStore.createDeleteRequest` (API 30+), `RecoverableSecurityException` (API 29), or `WRITE_EXTERNAL_STORAGE` (API ≤28) with confirmation dialog.
+            - **Fixed Random Album Artwork Bug** — strict 3-tier artwork resolution (embedded ID3/file art → real non-generic folder/album art → unified Aura default icon).
           files: Aura.apk
           prerelease: false
           make_latest: 'true'

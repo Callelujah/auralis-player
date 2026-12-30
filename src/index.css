@@ -218,6 +218,181 @@
   --theme-glow-2: rgba(168, 85, 247, 0.12);
 }
 
+/* 7. Neon Wave (Obsidian + concentric wave arcs + Cyan / Pink / Violet) */
+:root[data-theme="neon-wave"].dark {
+  --bg: #070709;
+  --bg-elevated: #101014;
+  --bg-card: rgba(18, 18, 22, 0.94);
+  --bg-glass: rgba(12, 12, 16, 0.9);
+  --bg-subtle: rgba(255, 255, 255, 0.065);
+  --bg-hover: rgba(34, 211, 238, 0.12);
+  --border: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(34, 211, 238, 0.34);
+  --text: #FFFFFF;
+  --text-secondary: #A9B2C2;
+  --text-muted: #6E7686;
+  --theme-glow-1: rgba(139, 92, 246, 0.22);
+  --theme-glow-2: rgba(244, 63, 142, 0.18);
+  --shadow-card: 0 4px 18px rgba(0, 0, 0, 0.55);
+  --shadow-float: 0 14px 40px rgba(0, 0, 0, 0.78);
+}
+:root[data-theme="neon-wave"]:not(.dark) {
+  --bg: #F3F5FA;
+  --bg-elevated: #FFFFFF;
+  --bg-card: rgba(255, 255, 255, 0.94);
+  --bg-glass: rgba(255, 255, 255, 0.86);
+  --border: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(6, 182, 212, 0.3);
+  --theme-glow-1: rgba(139, 92, 246, 0.12);
+  --theme-glow-2: rgba(244, 63, 142, 0.1);
+}
+
+/* Signature concentric curved wave-arc backdrop exclusively for Neon Wave theme */
+:root[data-theme="neon-wave"].dark .app-bg-gradient,
+:root[data-theme="neon-wave"].dark .app-bg-aurora {
+  background:
+    radial-gradient(circle at 14% 12%, rgba(139, 92, 246, 0.2), transparent 40%),
+    radial-gradient(circle at 86% 84%, rgba(244, 63, 142, 0.16), transparent 42%),
+    radial-gradient(circle at 75% 18%, rgba(34, 211, 238, 0.14), transparent 36%),
+    repeating-radial-gradient(
+      circle at -6% -4%,
+      rgba(255, 255, 255, 0.042) 0px,
+      rgba(255, 255, 255, 0.042) 14px,
+      transparent 14px,
+      transparent 38px
+    ),
+    #070709;
+}
+
+/* 8. Amethyst Eclipse (Dark purple-violet glow) */
+:root[data-theme="amethyst-eclipse"].dark {
+  --bg: #0C0818;
+  --bg-elevated: #17102B;
+  --bg-card: rgba(24, 17, 43, 0.9);
+  --bg-glass: rgba(16, 11, 30, 0.86);
+  --bg-subtle: rgba(168, 85, 247, 0.09);
+  --bg-hover: rgba(168, 85, 247, 0.18);
+  --border: rgba(168, 85, 247, 0.22);
+  --border-strong: rgba(139, 92, 246, 0.4);
+  --text: #FAF5FF;
+  --text-secondary: #C4B5FD;
+  --text-muted: #7E6AA8;
+  --theme-glow-1: rgba(168, 85, 247, 0.28);
+  --theme-glow-2: rgba(99, 102, 241, 0.22);
+}
+
+/* 9. Starlight Sapphire (Dark blue-indigo radial halo) */
+:root[data-theme="starlight-sapphire"].dark {
+  --bg: #070E24;
+  --bg-elevated: #0F1B3B;
+  --bg-card: rgba(16, 28, 61, 0.9);
+  --bg-glass: rgba(10, 18, 42, 0.86);
+  --bg-subtle: rgba(59, 130, 246, 0.09);
+  --bg-hover: rgba(59, 130, 246, 0.18);
+  --border: rgba(96, 165, 250, 0.22);
+  --border-strong: rgba(56, 189, 248, 0.42);
+  --text: #EFF6FF;
+  --text-secondary: #93C5FD;
+  --text-muted: #5F79A8;
+  --theme-glow-1: rgba(59, 130, 246, 0.26);
+  --theme-glow-2: rgba(99, 102, 241, 0.22);
+}
+
+/* 10. Cyberpunk Synth (Dark teal + pink/cyan) */
+:root[data-theme="cyberpunk-synth"].dark {
+  --bg: #06141B;
+  --bg-elevated: #0D232E;
+  --bg-card: rgba(14, 36, 47, 0.9);
+  --bg-glass: rgba(8, 22, 30, 0.86);
+  --bg-subtle: rgba(34, 211, 238, 0.08);
+  --bg-hover: rgba(236, 72, 153, 0.16);
+  --border: rgba(34, 211, 238, 0.2);
+  --border-strong: rgba(236, 72, 153, 0.36);
+  --text: #ECFEFF;
+  --text-secondary: #A5F3FC;
+  --text-muted: #608D9B;
+  --theme-glow-1: rgba(236, 72, 153, 0.24);
+  --theme-glow-2: rgba(34, 211, 238, 0.22);
+}
+
+/* 11. Quantum Emerald (Forest obsidian + mint emerald) */
+:root[data-theme="quantum-emerald"].dark {
+  --bg: #061511;
+  --bg-elevated: #0D261E;
+  --bg-card: rgba(14, 38, 31, 0.9);
+  --bg-glass: rgba(8, 24, 19, 0.86);
+  --bg-subtle: rgba(16, 185, 129, 0.09);
+  --bg-hover: rgba(16, 185, 129, 0.17);
+  --border: rgba(52, 211, 153, 0.2);
+  --border-strong: rgba(16, 185, 129, 0.38);
+  --text: #ECFDF5;
+  --text-secondary: #9FE3C8;
+  --text-muted: #5C8E7D;
+  --theme-glow-1: rgba(16, 185, 129, 0.25);
+  --theme-glow-2: rgba(6, 182, 212, 0.16);
+}
+
+/* 12. Solar Ember (Warm amber-obsidian) */
+:root[data-theme="solar-ember"].dark {
+  --bg: #140C07;
+  --bg-elevated: #23150C;
+  --bg-card: rgba(36, 22, 13, 0.9);
+  --bg-glass: rgba(22, 13, 8, 0.88);
+  --bg-subtle: rgba(249, 115, 22, 0.09);
+  --bg-hover: rgba(249, 115, 22, 0.18);
+  --border: rgba(249, 115, 22, 0.22);
+  --border-strong: rgba(251, 191, 36, 0.36);
+  --text: #FFF7ED;
+  --text-secondary: #FDBA74;
+  --text-muted: #9C7154;
+  --theme-glow-1: rgba(249, 115, 22, 0.26);
+  --theme-glow-2: rgba(251, 191, 36, 0.16);
+}
+
+/* 13. Carbon Titanium (Matte steel + crimson-ember) */
+:root[data-theme="carbon-titanium"].dark {
+  --bg: #0F1012;
+  --bg-elevated: #191B1F;
+  --bg-card: rgba(26, 28, 32, 0.92);
+  --bg-glass: rgba(18, 19, 22, 0.88);
+  --bg-subtle: rgba(255, 255, 255, 0.07);
+  --bg-hover: rgba(239, 68, 68, 0.15);
+  --border: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(239, 68, 68, 0.36);
+  --text: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #788394;
+  --theme-glow-1: rgba(239, 68, 68, 0.2);
+  --theme-glow-2: rgba(100, 116, 139, 0.16);
+}
+
+/* 14. Rose Porcelain (Blush minimal light theme) */
+:root[data-theme="rose-porcelain"]:not(.dark) {
+  --bg: #FDF7F9;
+  --bg-elevated: #FFFFFF;
+  --bg-card: rgba(255, 255, 255, 0.94);
+  --bg-glass: rgba(255, 250, 252, 0.9);
+  --bg-subtle: rgba(225, 29, 72, 0.06);
+  --bg-hover: rgba(225, 29, 72, 0.1);
+  --border: rgba(225, 29, 72, 0.1);
+  --border-strong: rgba(225, 29, 72, 0.22);
+  --text: #1F1B24;
+  --text-secondary: #6B5E6C;
+  --text-muted: #9D8F9E;
+  --shadow-card: 0 4px 18px rgba(225, 29, 72, 0.06);
+  --theme-glow-1: rgba(244, 114, 182, 0.16);
+  --theme-glow-2: rgba(225, 29, 72, 0.08);
+}
+:root[data-theme="rose-porcelain"].dark {
+  --bg: #170F14;
+  --bg-elevated: #22161E;
+  --bg-card: #22161E;
+  --bg-glass: rgba(26, 17, 23, 0.88);
+  --border: rgba(244, 114, 182, 0.16);
+  --theme-glow-1: rgba(225, 29, 72, 0.2);
+  --theme-glow-2: rgba(244, 114, 182, 0.14);
+}
+
 /* AMOLED Pure Black Override (always wins when Theme Mode = AMOLED) */
 .amoled {
   --bg: #000000 !important;

@@ -7,6 +7,7 @@ import {
   Film,
   Heart,
   ListChecks,
+  ListPlus,
   Loader2,
   Mic,
   Music2,
@@ -16,6 +17,7 @@ import {
   Settings,
   Sliders,
   SlidersHorizontal,
+  Trash2,
   User,
   WifiOff,
 } from 'lucide-react';
@@ -39,6 +41,8 @@ export const HomePage: React.FC = () => {
     setPlaylistSelectHint,
     setSearchModalOpen,
     setEqModalOpen,
+    setAddToPlaylistVideo,
+    requestDeleteVideo,
     toggleShuffle,
     isInstalled,
     isNativeApp,
@@ -252,12 +256,12 @@ export const HomePage: React.FC = () => {
           <button
             onClick={() => setQuickMenuOpen((v) => !v)}
             aria-label="Quick controls"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] active:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           >
-            <SlidersHorizontal className="w-[20px] h-[20px]" strokeWidth={2} />
+            <SlidersHorizontal className="w-[17px] h-[17px]" strokeWidth={1.9} />
             {!isInstalled && !isNativeApp && installPrompt && (
               <span
-                className="w-2 h-2 rounded-full absolute top-2 end-2"
+                className="w-1.5 h-1.5 rounded-full absolute top-2 end-2"
                 style={{ background: 'var(--accent)' }}
               />
             )}
@@ -366,48 +370,48 @@ export const HomePage: React.FC = () => {
       <section className="grid grid-cols-3 gap-2.5">
         <button
           onClick={openFavourites}
-          className="h-[88px] p-3 rounded-[18px] flex flex-col justify-between text-start text-white shadow-md active:scale-[0.97] transition-transform cursor-pointer relative overflow-hidden"
+          className="h-[80px] p-2.5 rounded-[18px] flex flex-col justify-between text-start text-white shadow-md active:scale-[0.97] transition-transform cursor-pointer relative overflow-hidden"
           style={{
             background:
               'linear-gradient(145deg, #D94F7B 0%, #9E2F54 52%, #4B1D31 100%)',
           }}
         >
-          <span className="w-7 h-7 rounded-full bg-white text-[#9E2F54] flex items-center justify-center shadow-sm">
-            <Heart className="w-4 h-4 fill-current" />
+          <span className="w-6 h-6 rounded-full bg-white text-[#9E2F54] flex items-center justify-center shadow-sm">
+            <Heart className="w-3.5 h-3.5 fill-current" />
           </span>
-          <span className="text-[12.5px] font-semibold tracking-tight leading-none truncate w-full">
+          <span className="text-[12px] font-semibold tracking-tight leading-none truncate w-full">
             {tr('favouritesShort')}
           </span>
         </button>
 
         <button
           onClick={openPlaylists}
-          className="h-[88px] p-3 rounded-[18px] flex flex-col justify-between text-start text-white shadow-md active:scale-[0.97] transition-transform cursor-pointer relative overflow-hidden"
+          className="h-[80px] p-2.5 rounded-[18px] flex flex-col justify-between text-start text-white shadow-md active:scale-[0.97] transition-transform cursor-pointer relative overflow-hidden"
           style={{
             background:
               'linear-gradient(145deg, #4B9EB1 0%, #275A6A 54%, #152D37 100%)',
           }}
         >
-          <span className="w-7 h-7 rounded-full bg-white text-[#1E4F5E] flex items-center justify-center shadow-sm">
-            <Disc3 className="w-4 h-4" strokeWidth={2.3} />
+          <span className="w-6 h-6 rounded-full bg-white text-[#1E4F5E] flex items-center justify-center shadow-sm">
+            <Disc3 className="w-3.5 h-3.5" strokeWidth={2.2} />
           </span>
-          <span className="text-[12.5px] font-semibold tracking-tight leading-none truncate w-full">
+          <span className="text-[12px] font-semibold tracking-tight leading-none truncate w-full">
             {tr('playlists')}
           </span>
         </button>
 
         <button
           onClick={openRecent}
-          className="h-[88px] p-3 rounded-[18px] flex flex-col justify-between text-start text-white shadow-md active:scale-[0.97] transition-transform cursor-pointer relative overflow-hidden"
+          className="h-[80px] p-2.5 rounded-[18px] flex flex-col justify-between text-start text-white shadow-md active:scale-[0.97] transition-transform cursor-pointer relative overflow-hidden"
           style={{
             background:
               'linear-gradient(145deg, #8B76F6 0%, #5B42B9 52%, #2B2064 100%)',
           }}
         >
-          <span className="w-7 h-7 rounded-full bg-white text-[#4A32A3] flex items-center justify-center shadow-sm">
-            <Clock className="w-4 h-4" strokeWidth={2.5} />
+          <span className="w-6 h-6 rounded-full bg-white text-[#4A32A3] flex items-center justify-center shadow-sm">
+            <Clock className="w-3.5 h-3.5" strokeWidth={2.3} />
           </span>
-          <span className="text-[12.5px] font-semibold tracking-tight leading-none truncate w-full">
+          <span className="text-[12px] font-semibold tracking-tight leading-none truncate w-full">
             {tr('recentShort')}
           </span>
         </button>
@@ -445,22 +449,22 @@ export const HomePage: React.FC = () => {
           <div className="flex items-center justify-between py-1">
             <button
               onClick={handleShuffleAll}
-              className="flex items-center gap-2.5 text-[var(--text)] active:opacity-75 transition-opacity cursor-pointer"
+              className="flex items-center gap-2 text-[var(--text)] active:opacity-75 transition-opacity cursor-pointer"
             >
-              <span className="w-8 h-8 rounded-full bg-[var(--text)] text-[var(--bg)] flex items-center justify-center shadow-sm">
-                <Play className="w-3.5 h-3.5 fill-current ms-0.5" />
+              <span className="w-7 h-7 rounded-full bg-[var(--text)] text-[var(--bg)] flex items-center justify-center shadow-sm">
+                <Play className="w-3 h-3 fill-current ms-0.5" />
               </span>
-              <span className="text-[13.5px] font-semibold">{tr('shufflePlayback')}</span>
+              <span className="text-[13px] font-semibold">{tr('shufflePlayback')}</span>
             </button>
 
-            <div className="flex items-center gap-1 relative">
+            <div className="flex items-center gap-0.5 relative">
               <button
                 onClick={() => setSortMenuOpen((v) => !v)}
                 aria-label={tr('sortBy')}
                 title={tr('sortBy')}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
               >
-                <ArrowUpDown className="w-[18px] h-[18px]" />
+                <ArrowUpDown className="w-4 h-4" />
               </button>
               <button
                 onClick={() => {
@@ -469,9 +473,9 @@ export const HomePage: React.FC = () => {
                 }}
                 aria-label="Manage library"
                 title="Open Music Library"
-                className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
               >
-                <ListChecks className="w-[19px] h-[19px]" />
+                <ListChecks className="w-4 h-4" />
               </button>
 
               {sortMenuOpen && (
@@ -605,12 +609,14 @@ export const HomePage: React.FC = () => {
                   hydrateVideoThumbnail(v);
                 }
                 return (
-                <button
+                <div
                   key={v.id}
-                  onClick={() => openVideo(v)}
-                  className="rounded-2xl surface-card overflow-hidden text-start active:scale-[0.98] transition-transform cursor-pointer"
+                  className="rounded-2xl surface-card overflow-hidden text-start flex flex-col"
                 >
-                  <div className="relative aspect-video bg-zinc-900">
+                  <button
+                    onClick={() => openVideo(v)}
+                    className="relative aspect-video bg-zinc-900 w-full cursor-pointer active:scale-[0.98] transition-transform"
+                  >
                     {v.thumbnail ? (
                       <img
                         src={v.thumbnail}
@@ -620,20 +626,39 @@ export const HomePage: React.FC = () => {
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
-                        <Film className="w-7 h-7 text-white/30" />
+                        <Film className="w-6 h-6 text-white/30" />
                       </div>
                     )}
-                    <span className="absolute bottom-1.5 end-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-semibold text-white tabular-nums">
+                    <span className="absolute bottom-1.5 end-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[9.5px] font-semibold text-white tabular-nums">
                       {formatDuration(v.duration)}
                     </span>
+                  </button>
+                  <div className="p-2 flex items-center gap-1.5">
+                    <button
+                      onClick={() => openVideo(v)}
+                      className="min-w-0 flex-1 text-start cursor-pointer"
+                    >
+                      <p className="text-[11.5px] font-semibold text-[var(--text)] truncate">{v.title}</p>
+                      <p className="text-[10px] text-[var(--text-muted)] mt-0.5 truncate">
+                        {v.extension.toUpperCase()} • {formatBytes(v.fileSize)}
+                      </p>
+                    </button>
+                    <button
+                      onClick={() => setAddToPlaylistVideo(v)}
+                      aria-label="Add video to playlist"
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-accent hover:bg-accent-soft shrink-0 cursor-pointer"
+                    >
+                      <ListPlus className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => requestDeleteVideo(v)}
+                      aria-label="Delete video"
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-rose-500 hover:bg-rose-500/10 shrink-0 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <div className="p-2.5">
-                    <p className="text-xs font-semibold text-[var(--text)] truncate">{v.title}</p>
-                    <p className="text-[10.5px] text-[var(--text-muted)] mt-0.5">
-                      {v.extension.toUpperCase()} • {formatBytes(v.fileSize)}
-                    </p>
-                  </div>
-                </button>
+                </div>
                 );
               })}
             </div>

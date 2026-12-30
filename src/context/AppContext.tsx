@@ -61,6 +61,8 @@ import {
 } from '../services/pwaInstall';
 import {
   checkNativeAccess,
+  clearNativeThumbCache,
+  deleteNativeMediaFile,
   fetchNativeThumbnail,
   isNativeAndroid,
   registerBackHandler,
@@ -68,6 +70,7 @@ import {
   scanNativeDeviceMedia,
   type NativePermissionResult,
 } from '../services/nativeMedia';
+import type { DeleteTarget } from '../components/ConfirmDeleteModal';
 import { t } from '../i18n/translations';
 
 export type { BeforeInstallPromptEvent };
@@ -152,6 +155,14 @@ interface AppContextValue {
   setEditingTrack: (track: MediaTrack | null) => void;
   addToPlaylistTrack: MediaTrack | null;
   setAddToPlaylistTrack: (track: MediaTrack | null) => void;
+  addToPlaylistVideo: VideoItem | null;
+  setAddToPlaylistVideo: (video: VideoItem | null) => void;
+  deleteTarget: DeleteTarget | null;
+  deletingMedia: boolean;
+  requestDeleteTrack: (track: MediaTrack) => void;
+  requestDeleteVideo: (video: VideoItem) => void;
+  cancelDeleteTarget: () => void;
+  confirmDeleteTarget: () => Promise<void>;
   eqModalOpen: boolean;
   setEqModalOpen: (open: boolean) => void;
 
@@ -195,6 +206,8 @@ interface AppContextValue {
   deletePlaylist: (id: string) => Promise<void>;
   addTrackToPlaylist: (playlistId: string, trackId: string) => Promise<void>;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => Promise<void>;
+  addVideoToPlaylist: (playlistId: string, videoId: string) => Promise<void>;
+  removeVideoFromPlaylist: (playlistId: string, videoId: string) => Promise<void>;
   reorderPlaylistTracks: (playlistId: string, trackIds: string[]) => Promise<void>;
 
   // Settings actions
@@ -277,6 +290,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [editingTrack, setEditingTrack] = useState<MediaTrack | null>(null);
   const [addToPlaylistTrack, setAddToPlaylistTrack] = useState<MediaTrack | null>(null);
+  const [addToPlaylistVideo, setAddToPlaylistVideo] = useState<VideoItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [deletingMedia, setDeletingMedia] = useState(false);
   const [eqModalOpen, setEqModalOpen] = useState(false);
 
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(() =>
@@ -461,6 +477,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLinkedFolders(savedDirs);
 
     if (isNativeAndroid()) {
+      const artworkFixApplied = await loadMetaFlag<boolean>('artworkFixV23');
+      if (!artworkFixApplied) {
+        clearNativeThumbCache();
+        for (const tr of loadedTracks) {
+          if (tr.id.startsWith('nat-trk-')) tr.artwork = undefined;
+        }
+        await saveMetaFlag('artworkFixV23', true).catch(() => {});
+      }
       const perm = await checkNativeAccess();
       setNativePermission(perm);
       if (perm.granted) {
@@ -1074,6 +1098,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   }, []);
 
+  const addVideoToPlaylist = useCallback(async (playlistId: string, videoId: string) => {
+    setCustomPlaylists((prev) =>
+      prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        const cur = p.videoIds || [];
+        if (cur.includes(videoId)) {
+          notify('Already in this playlist.', 'info');
+          return p;
+        }
+        const next = { ...p, videoIds: [...cur, videoId], updatedAt: Date.now() };
+        putPlaylist(next).catch(() => {});
+        notify(`Added video to "${p.name}"`, 'success');
+        return next;
+      })
+    );
+  }, [notify]);
+
+  const removeVideoFromPlaylist = useCallback(async (playlistId: string, videoId: string) => {
+    setCustomPlaylists((prev) =>
+      prev.map((p) => {
+        if (p.id !== playlistId) return p;
+        const next = {
+          ...p,
+          videoIds: (p.videoIds || []).filter((id) => id !== videoId),
+          updatedAt: Date.now(),
+        };
+        putPlaylist(next).catch(() => {});
+        return next;
+      })
+    );
+  }, []);
+
   const reorderPlaylistTracks = useCallback(async (playlistId: string, trackIds: string[]) => {
     setCustomPlaylists((prev) =>
       prev.map((p) => {
@@ -1235,7 +1291,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       track.nativeMediaId,
       'audio',
       track.albumId,
-      track.nativeContentUri
+      track.nativeContentUri,
+      track.album,
+      track.nativeDataPath
     );
     if (url) {
       setTracks((prev) =>
@@ -1243,6 +1301,100 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
     }
   }, []);
+
+  const requestDeleteTrack = useCallback((track: MediaTrack) => {
+    setDeleteTarget({
+      type: 'audio',
+      id: track.id,
+      title: track.title,
+      fileName: track.fileName,
+      isNative: Boolean(track.nativeMediaId),
+    });
+  }, []);
+
+  const requestDeleteVideo = useCallback((video: VideoItem) => {
+    setDeleteTarget({
+      type: 'video',
+      id: video.id,
+      title: video.title,
+      fileName: video.fileName,
+      isNative: Boolean(video.nativeMediaId),
+    });
+  }, []);
+
+  const cancelDeleteTarget = useCallback(() => {
+    if (!deletingMedia) setDeleteTarget(null);
+  }, [deletingMedia]);
+
+  const confirmDeleteTarget = useCallback(async () => {
+    if (!deleteTarget) return;
+    setDeletingMedia(true);
+    try {
+      if (deleteTarget.type === 'audio') {
+        const track = stateRef.current.tracks.find((t) => t.id === deleteTarget.id);
+        if (track?.nativeMediaId) {
+          const res = await deleteNativeMediaFile({
+            id: track.nativeMediaId,
+            type: 'audio',
+            contentUri: track.nativeContentUri,
+            dataPath: track.nativeDataPath,
+          });
+          if (!res.deleted) {
+            if (res.needsPermission) {
+              notify('Storage write permission is required to delete files. Enable it in Android Settings.', 'error');
+            } else if (res.cancelled) {
+              notify('Deletion cancelled.', 'info');
+            } else {
+              notify(res.error || 'Could not delete audio file from device.', 'error');
+            }
+            return;
+          }
+        }
+        await deleteTrack(deleteTarget.id);
+        // Also strip from custom playlists
+        setCustomPlaylists((prev) =>
+          prev.map((p) => {
+            if (!p.trackIds.includes(deleteTarget.id)) return p;
+            const next = { ...p, trackIds: p.trackIds.filter((id) => id !== deleteTarget.id), updatedAt: Date.now() };
+            putPlaylist(next).catch(() => {});
+            return next;
+          })
+        );
+      } else {
+        const video = videos.find((v) => v.id === deleteTarget.id);
+        if (video?.nativeMediaId) {
+          const res = await deleteNativeMediaFile({
+            id: video.nativeMediaId,
+            type: 'video',
+            contentUri: video.nativeContentUri,
+            dataPath: video.nativeDataPath,
+          });
+          if (!res.deleted) {
+            if (res.needsPermission) {
+              notify('Storage write permission is required to delete files. Enable it in Android Settings.', 'error');
+            } else if (res.cancelled) {
+              notify('Deletion cancelled.', 'info');
+            } else {
+              notify(res.error || 'Could not delete video file from device.', 'error');
+            }
+            return;
+          }
+        }
+        await deleteVideo(deleteTarget.id);
+        setCustomPlaylists((prev) =>
+          prev.map((p) => {
+            if (!(p.videoIds || []).includes(deleteTarget.id)) return p;
+            const next = { ...p, videoIds: (p.videoIds || []).filter((id) => id !== deleteTarget.id), updatedAt: Date.now() };
+            putPlaylist(next).catch(() => {});
+            return next;
+          })
+        );
+      }
+    } finally {
+      setDeletingMedia(false);
+      setDeleteTarget(null);
+    }
+  }, [deleteTarget, deleteTrack, deleteVideo, videos, notify]);
 
   const hydrateVideoThumbnail = useCallback(async (video: VideoItem) => {
     if (!video.nativeMediaId || video.thumbnail) return;
@@ -1472,6 +1624,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setEditingTrack,
     addToPlaylistTrack,
     setAddToPlaylistTrack,
+    addToPlaylistVideo,
+    setAddToPlaylistVideo,
+    deleteTarget,
+    deletingMedia,
+    requestDeleteTrack,
+    requestDeleteVideo,
+    cancelDeleteTarget,
+    confirmDeleteTarget,
     eqModalOpen,
     setEqModalOpen,
     playTrack: playTrackInternal,
@@ -1535,6 +1695,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     deletePlaylist,
     addTrackToPlaylist,
     removeTrackFromPlaylist,
+    addVideoToPlaylist,
+    removeVideoFromPlaylist,
     reorderPlaylistTracks,
     updateAppearance: (patch) =>
       setSettings((s) => ({ ...s, appearance: { ...s.appearance, ...patch } })),

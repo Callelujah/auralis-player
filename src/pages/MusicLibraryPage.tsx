@@ -146,26 +146,26 @@ export const MusicLibraryPage: React.FC = () => {
               onClick={() => (nativePermission?.granted ? rescanDeviceMedia(false) : requestAndScanDeviceMedia())}
               aria-label="Scan device media"
               title="Scan device media"
-              className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
             >
-              <RefreshCw className={`w-[18px] h-[18px] ${scanningDevice ? 'animate-spin text-accent' : ''}`} />
+              <RefreshCw className={`w-[17px] h-[17px] ${scanningDevice ? 'animate-spin text-accent' : ''}`} />
             </button>
           )}
           <button
             onClick={() => setSearchModalOpen(true)}
             aria-label="Search"
-            className="w-10 h-10 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            className="w-9 h-9 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--bg-subtle)] cursor-pointer"
           >
-            <Search className="w-[19px] h-[19px]" />
+            <Search className="w-[17px] h-[17px]" />
           </button>
           {!isInstalled && !isNativeApp && (
             <button
               onClick={triggerInstall}
               aria-label="Install app"
               title={tr('downloadApp')}
-              className="w-10 h-10 rounded-full flex items-center justify-center text-accent hover:bg-accent-soft cursor-pointer"
+              className="w-9 h-9 rounded-full flex items-center justify-center text-accent hover:bg-accent-soft cursor-pointer"
             >
-              <Download className="w-[19px] h-[19px]" />
+              <Download className="w-[17px] h-[17px]" />
             </button>
           )}
         </div>

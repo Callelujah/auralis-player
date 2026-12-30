@@ -43,7 +43,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
     playNextInQueue,
     setAddToPlaylistTrack,
     setEditingTrack,
-    deleteTrack,
+    requestDeleteTrack,
     hydrateTrackArtwork,
     notify,
     tr,
@@ -100,13 +100,13 @@ export const TrackRow: React.FC<TrackRowProps> = ({
 
   return (
     <div
-      className={`group relative flex items-center gap-3 px-1.5 py-2.5 rounded-2xl transition-colors ${
+      className={`group relative flex items-center gap-2.5 px-1.5 py-2 rounded-2xl transition-colors ${
         active && !minimal ? 'bg-accent-soft' : 'hover:bg-[var(--bg-subtle)]'
       }`}
     >
       <div
         onClick={onPlay}
-        className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer"
+        className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer"
       >
         {showIndex && (
           <span
@@ -193,10 +193,10 @@ export const TrackRow: React.FC<TrackRowProps> = ({
         <button
           onClick={() => toggleFavoriteTrack(track.id)}
           aria-label={track.favorite ? 'Remove from favorites' : 'Add to favorites'}
-          className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors shrink-0 cursor-pointer"
+          className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[var(--bg-hover)] transition-colors shrink-0 cursor-pointer"
         >
           <Heart
-            className="w-4 h-4 transition-colors"
+            className="w-3.5 h-3.5 transition-colors"
             style={{
               color: track.favorite ? '#F43F5E' : 'var(--text-muted)',
               fill: track.favorite ? '#F43F5E' : 'none',
@@ -211,9 +211,9 @@ export const TrackRow: React.FC<TrackRowProps> = ({
         <button
           onClick={() => setMenuOpen((o) => !o)}
           aria-label="Track options"
-          className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+          className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
         >
-          <MoreVertical className="w-4 h-4" />
+          <MoreVertical className="w-3.5 h-3.5" />
         </button>
         {menuOpen && (
           <>
@@ -286,12 +286,12 @@ export const TrackRow: React.FC<TrackRowProps> = ({
               <div className="my-1 border-t border-[var(--border)]" />
               <button
                 onClick={() => {
-                  deleteTrack(track.id);
+                  requestDeleteTrack(track);
                   setMenuOpen(false);
                 }}
                 className="w-full px-3.5 py-2 text-start text-xs font-medium flex items-center gap-2.5 text-rose-500 hover:bg-rose-500/10 cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" /> Remove from Library
+                <Trash2 className="w-3.5 h-3.5" /> {track.nativeMediaId ? 'Delete from Device' : 'Remove from Library'}
               </button>
             </div>
           </>

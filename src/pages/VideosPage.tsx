@@ -6,6 +6,7 @@ import {
   EyeOff,
   Film,
   Heart,
+  ListPlus,
   Play,
   RefreshCw,
   Search,
@@ -22,7 +23,8 @@ export const VideosPage: React.FC = () => {
     setActiveTab,
     toggleFavoriteVideo,
     toggleHiddenVideo,
-    deleteVideo,
+    setAddToPlaylistVideo,
+    requestDeleteVideo,
     setSearchModalOpen,
     isInstalled,
     isNativeApp,
@@ -242,12 +244,19 @@ export const VideosPage: React.FC = () => {
 
                   <div className="flex items-center gap-0.5 shrink-0">
                     <button
+                      onClick={() => setAddToPlaylistVideo(v)}
+                      title="Add to playlist"
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-accent hover:bg-[var(--bg-hover)] cursor-pointer"
+                    >
+                      <ListPlus className="w-3.5 h-3.5" />
+                    </button>
+                    <button
                       onClick={() => toggleFavoriteVideo(v.id)}
                       aria-label="Favorite video"
-                      className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
+                      className="w-7 h-7 rounded-full flex items-center justify-center hover:bg-[var(--bg-hover)] cursor-pointer"
                     >
                       <Heart
-                        className="w-4 h-4"
+                        className="w-3.5 h-3.5"
                         style={{
                           color: v.favorite ? '#F43F5E' : 'var(--text-muted)',
                           fill: v.favorite ? '#F43F5E' : 'none',
@@ -257,16 +266,16 @@ export const VideosPage: React.FC = () => {
                     <button
                       onClick={() => toggleHiddenVideo(v.id)}
                       title={v.hidden ? tr('unhideVideo') : tr('hideVideo')}
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--bg-hover)] cursor-pointer"
                     >
-                      {v.hidden ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                      {v.hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                     </button>
                     <button
-                      onClick={() => deleteVideo(v.id)}
-                      title="Delete video"
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                      onClick={() => requestDeleteVideo(v)}
+                      title={v.nativeMediaId ? 'Delete from device' : 'Delete video'}
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
