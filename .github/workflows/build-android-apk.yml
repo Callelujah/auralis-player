@@ -106,6 +106,7 @@ jobs:
               '            android:name=".AuraMediaService"\n'
               '            android:enabled="true"\n'
               '            android:exported="true"\n'
+              '            android:stopWithTask="false"\n'
               '            android:foregroundServiceType="mediaPlayback">\n'
               '            <intent-filter>\n'
               '                <action android:name="android.intent.action.MEDIA_BUTTON" />\n'
@@ -142,7 +143,7 @@ jobs:
           gradle = open(gp, encoding="utf-8").read()
           build_num = max(1, int(os.environ.get("BUILD_NUM", "1")))
           gradle = re.sub(r"versionCode\s+\d+", f"versionCode {build_num}", gradle)
-          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.4.1"', gradle)
+          gradle = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.5.0"', gradle)
           if "androidx.media:media:" not in gradle:
               gradle = gradle.replace(
                   "dependencies {",
@@ -151,19 +152,26 @@ jobs:
               )
           open(gp, "w", encoding="utf-8").write(gradle)
 
-          # 3. Dark status bar / window background matching #121318
+          # 3. Instant launch dark window background (no splash logo / no developer delay)
           sp = "android/app/src/main/res/values/styles.xml"
           styles = open(sp, encoding="utf-8").read()
           if "android:statusBarColor" not in styles:
               styles = styles.replace(
                   "</style>",
                   '        <item name="android:windowBackground">#121318</item>\n'
+                  '        <item name="android:windowDisablePreview">true</item>\n'
                   '        <item name="android:statusBarColor">#121318</item>\n'
                   '        <item name="android:navigationBarColor">#121318</item>\n'
                   '    </style>',
                   1,
               )
           open(sp, "w", encoding="utf-8").write(styles)
+          # Make Capacitor launch drawable solid #121318 (no logo splash screen flash)
+          try:
+              from PIL import Image
+              Image.new("RGB", (64, 64), (18, 19, 24)).save("android/app/src/main/res/drawable/splash.png")
+          except Exception:
+              pass
           print("ANDROID_PATCH_OK")
           PY
 
@@ -189,17 +197,18 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: aura-latest
-          name: Aura v2.4.1 — Android APK
+          name: Aura v2.5.0 — Android APK
           body: |
-            ## Aura v2.4.1 — Android APK
+            ## Aura v2.5.0 — Android APK
             **Developed by Mohannad Gamal**
 
             Download **`Aura.apk`** below and open it on your Android phone to install.
 
-            ### Fix in v2.4.1
-            - **Unified Waveform Seekbar (Zero Duplication)** — removed duplicate decorative lines/spectrum bars beneath or behind the seekbar/time counter; the seekbar itself is now the single interactive scrubber (lit played part + dim remaining part).
-            - **100% Real Audio Reactivity (No Fake Waves)** — removed all fake static/sinusoidal wave animations; waveforms & radial ring react strictly to real FFT/PCM audio energy from `AnalyserNode` and settle calmly when paused.
-            - **Graceful Calm Straight-Line Fallback** — when live audio FFT/PCM data isn't available, displays a clean, quiet straight seekbar instead of distracting random motion.
+            ### What's New in v2.5.0
+            - **Instant Launch (No Splash Screen)** — removed the startup splash screen and developer intro so Aura opens directly to your library.
+            - **Light, Smooth Transitions (~180–210ms)** — crisp fade/slide transitions between screens, tabs, and player sheets with zero lag.
+            - **True Background Playback (Survives Swipe-Away on POCO F6 / HyperOS)** — moved primary Android playback into `AuraMediaService` (`MediaPlayer` + `PARTIAL_WAKE_LOCK` + `AudioFocus` + `stopWithTask="false"`). Swiping Aura out of Recents keeps audio playing and notification state 100% synced!
+            - **Edge-Safe Horizontal Swipe Gestures** — swipe left/right on the player artwork to skip tracks with smooth drag preview, and swipe between adjacent tabs on Home & Music Library without conflicting with Android's system edge Back gesture.
           files: Aura.apk
           prerelease: false
           make_latest: 'true'

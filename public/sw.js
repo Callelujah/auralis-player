@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'aura-v2.4.1';
+const CACHE_VERSION = 'aura-v2.5.0';
 const APP_SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 

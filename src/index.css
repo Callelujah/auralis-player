@@ -677,21 +677,21 @@ input[type='range'].aura-slider::-moz-range-thumb {
 }
 
 @keyframes slide-up {
-  from { transform: translateY(24px); opacity: 0; }
+  from { transform: translateY(14px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
 
 .animate-slide-up {
-  animation: slide-up calc(0.28s * var(--anim-scale)) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: slide-up calc(0.19s * var(--anim-scale)) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes sheet-up {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+  from { transform: translateY(28px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }
 
 .animate-sheet-up {
-  animation: sheet-up calc(0.32s * var(--anim-scale)) cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sheet-up calc(0.21s * var(--anim-scale)) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes fade-in {
@@ -700,7 +700,25 @@ input[type='range'].aura-slider::-moz-range-thumb {
 }
 
 .animate-fade-in {
-  animation: fade-in calc(0.22s * var(--anim-scale)) ease both;
+  animation: fade-in calc(0.18s * var(--anim-scale)) ease both;
+}
+
+@keyframes page-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-page-enter {
+  animation: page-enter calc(0.19s * var(--anim-scale)) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tab-slide {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.animate-tab-slide {
+  animation: tab-slide calc(0.18s * var(--anim-scale)) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes float-glow {

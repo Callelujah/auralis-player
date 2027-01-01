@@ -22,7 +22,6 @@ const AppShell: React.FC = () => {
     currentTrack,
     settings,
     toasts,
-    ready,
     deleteTarget,
     deletingMedia,
     cancelDeleteTarget,
@@ -39,16 +38,7 @@ const AppShell: React.FC = () => {
   // No bottom navigation bar — only reserve space for the floating Mini-Player when active
   const bottomPad = currentTrack ? 'pb-24' : 'pb-10';
 
-  if (!ready) {
-    return (
-      <div className="min-h-dvh flex flex-col items-center justify-center bg-[#090B12] text-white gap-3">
-        <img src="/icons/icon.svg" alt="Aura" className="w-20 h-20 rounded-[24px] shadow-2xl" />
-        <p className="text-base font-bold tracking-wide">Aura</p>
-        <p className="text-[11px] text-white/45">by Mohannad Gamal</p>
-      </div>
-    );
-  }
-
+  // Instant open: ZERO splash screen or blocking developer intro on launch
   return (
     <div className={`min-h-dvh ${bgClass} relative`}>
       {/* Dynamic subtle ambient blur backdrop when backgroundStyle === 'blur' */}
@@ -62,7 +52,7 @@ const AppShell: React.FC = () => {
         </div>
       )}
 
-      <main className={`relative z-10 min-h-dvh ${bottomPad}`}>
+      <main key={activeTab} className={`relative z-10 min-h-dvh ${bottomPad} animate-page-enter`}>
         {activeTab === 'home' && <HomePage />}
         {activeTab === 'music' && <MusicLibraryPage />}
         {activeTab === 'videos' && <VideosPage />}

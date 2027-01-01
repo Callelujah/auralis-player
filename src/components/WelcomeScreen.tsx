@@ -138,7 +138,7 @@ export const WelcomeScreen: React.FC = () => {
         )}
 
         <p className="text-center text-[10.5px] text-[var(--text-muted)] pt-2">
-          {tr('developedBy')}
+          100% local & offline-ready
         </p>
       </div>
     </div>

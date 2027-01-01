@@ -64,7 +64,14 @@ import {
   clearNativeThumbCache,
   deleteNativeMediaFile,
   fetchNativeThumbnail,
+  getNativePlaybackState,
   isNativeAndroid,
+  nativePause,
+  nativePlayTrack,
+  nativeResume,
+  nativeSeek,
+  nativeSetSpeed,
+  nativeSetVolume,
   registerBackHandler,
   requestNativeAccess,
   scanNativeDeviceMedia,
@@ -459,7 +466,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [notify]);
 
   const reloadFromDB = useCallback(async () => {
-    const [loadedSettings, loadedTracks, loadedVideos, loadedPlaylists, loadedHistory, savedPlayback, savedDirs, hasSeenWelcome] =
+    const [loadedSettings, loadedTracks, loadedVideos, loadedPlaylists, loadedHistory, savedPlayback, savedDirs] =
       await Promise.all([
         loadSettings(),
         getAllTracks(),
@@ -468,7 +475,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         loadSearchHistory(),
         loadPlaybackState(),
         getAllDirectoryRecords(),
-        loadMetaFlag<boolean>('hasSeenWelcome'),
       ]);
     setSettings(loadedSettings);
     audioEngine.applySettings(loadedSettings.audio);
@@ -502,10 +508,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setScanningDevice(false);
         }
       } else {
+        // Only open permission prompt when needed; never show a blocking splash screen
         setWelcomeOpen(true);
       }
-    } else if (!hasSeenWelcome && loadedTracks.length === 0 && loadedVideos.length === 0) {
-      setWelcomeOpen(true);
+      // If background service is ALREADY playing after app relaunch, attach UI state instantly
+      const liveNative = await getNativePlaybackState();
+      if (liveNative?.serviceActive && liveNative.id) {
+        setCurrentTrackId(liveNative.id);
+        setIsPlaying(liveNative.isPlaying);
+        setCurrentTime(liveNative.position || 0);
+        if (liveNative.duration > 0) setDuration(liveNative.duration);
+      }
     }
 
     // Check saved directory handles for auto-refresh (silent if already granted)
@@ -583,6 +596,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!ready) return;
     saveSettings(settings).catch(() => {});
     audioEngine.applySettings(settings.audio);
+    if (isNativeAndroid()) nativeSetVolume(settings.audio.volume);
   }, [settings, ready]);
 
   // Persist playback state periodically
@@ -633,7 +647,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (openFullPlayer) setPlayerOpen(true);
 
       let ok = false;
-      if (track.nativeUrl) {
+      if (isNativeAndroid() && (track.nativeContentUri || track.nativeDataPath)) {
+        // Decoupled Primary Native Service — keeps playing even when user swipes Aura from Recents!
+        audioEngine.stopAndClear();
+        ok = await nativePlayTrack({
+          id: track.id,
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          contentUri: track.nativeContentUri,
+          dataPath: track.nativeDataPath,
+          duration: track.duration || 0,
+          favorite: Boolean(track.favorite),
+          artwork: track.artwork || '',
+          startPosition: 0,
+          autoPlay: true,
+        });
+        if (ok) setIsPlaying(true);
+      } else if (track.nativeUrl) {
         ok = await audioEngine.loadAndPlayUrl(track, track.nativeUrl, 0, true);
       } else {
         const file = await resolveMediaFile(track.id);
@@ -700,8 +731,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const playPrevInternal = useCallback(async () => {
     const st = stateRef.current;
-    if (audioEngine.getCurrentTime() > 3) {
-      audioEngine.seek(0);
+    const curPos = isNativeAndroid() ? st.currentTime : audioEngine.getCurrentTime();
+    if (curPos > 3) {
+      if (isNativeAndroid()) nativeSeek(0);
+      else audioEngine.seek(0);
       setCurrentTime(0);
       return;
     }
@@ -722,6 +755,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         await playTrackInternal(st.tracks[0], st.tracks, false);
       }
       return;
+    }
+    if (isNativeAndroid()) {
+      const track = st.tracks.find((tr) => tr.id === st.currentTrackId);
+      if (track && (track.nativeContentUri || track.nativeDataPath)) {
+        if (st.isPlaying) {
+          nativePause();
+          setIsPlaying(false);
+        } else {
+          const live = await getNativePlaybackState();
+          if (live?.serviceActive && live.id === track.id) {
+            nativeResume();
+            setIsPlaying(true);
+          } else {
+            await nativePlayTrack({
+              id: track.id,
+              title: track.title,
+              artist: track.artist,
+              album: track.album,
+              contentUri: track.nativeContentUri,
+              dataPath: track.nativeDataPath,
+              duration: track.duration || 0,
+              favorite: Boolean(track.favorite),
+              artwork: track.artwork || '',
+              startPosition: st.currentTime || 0,
+              autoPlay: true,
+            });
+            setIsPlaying(true);
+          }
+        }
+        return;
+      }
     }
     if (st.isPlaying) {
       audioEngine.pause();
@@ -1551,11 +1615,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     syncNativeLibrary(allPlaylists, tracks);
   }, [allPlaylists, tracks, ready]);
 
-  // Sync active track playback state to Android MediaSession, Lock Screen & Home Screen Widget
-  const lastSyncPosRef = useRef<number>(-1);
+  // Poll real playback state from AuraMediaService on native Android so UI ALWAYS matches
+  // the real MediaPlayer (including after swipe-away & reopen, lock screen & widget changes).
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    let active = true;
+    const tick = async () => {
+      const live = await getNativePlaybackState();
+      if (!active || !live || !live.serviceActive) return;
+      if (live.id && live.id !== stateRef.current.currentTrackId) {
+        setCurrentTrackId(live.id);
+      }
+      setIsPlaying(live.isPlaying);
+      if (Number.isFinite(live.position)) setCurrentTime(live.position);
+      if (live.duration > 0) setDuration(live.duration);
+    };
+    const timer = window.setInterval(tick, 600);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  // Push artwork/favorite metadata updates to AuraMediaService (never override real playing state)
   useEffect(() => {
     if (!isNativeAndroid() || !currentTrack) return;
-    lastSyncPosRef.current = currentTime;
     syncNativePlayback({
       id: currentTrack.id,
       title: currentTrack.title,
@@ -1569,60 +1653,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       favorite: Boolean(currentTrack.favorite),
       artwork: currentTrack.artwork || '',
     });
-  }, [currentTrack?.id, currentTrack?.favorite, currentTrack?.artwork, isPlaying, duration]);
-
-  // Throttled progress sync (~3s) so widget & lockscreen seek bar stay accurate
-  useEffect(() => {
-    if (!isNativeAndroid() || !currentTrack || !isPlaying) return;
-    if (Math.abs(currentTime - lastSyncPosRef.current) < 3) return;
-    lastSyncPosRef.current = currentTime;
-    syncNativePlayback({
-      id: currentTrack.id,
-      title: currentTrack.title,
-      artist: currentTrack.artist,
-      album: currentTrack.album,
-      contentUri: currentTrack.nativeContentUri,
-      dataPath: currentTrack.nativeDataPath,
-      duration: duration || currentTrack.duration || 0,
-      position: currentTime,
-      isPlaying: true,
-      favorite: Boolean(currentTrack.favorite),
-    });
-  }, [currentTime, currentTrack, duration, isPlaying]);
+  }, [currentTrack?.id, currentTrack?.favorite, currentTrack?.artwork]);
 
   // Handle commands dispatched from Android Lock Screen / Notification / Widget / Quick Tile
   useEffect(() => {
     if (!isNativeAndroid()) return;
     window.__auraNativeCommand = (cmd: string, value?: number | string) => {
-      if (cmd === 'play') togglePlay();
-      else if (cmd === 'pause') audioEngine.pause();
-      else if (cmd === 'next') playNextInternal(false);
+      if (cmd === 'sync') {
+        getNativePlaybackState().then((live) => {
+          if (!live) return;
+          if (live.id) setCurrentTrackId(live.id);
+          setIsPlaying(live.isPlaying);
+          if (Number.isFinite(live.position)) setCurrentTime(live.position);
+          if (live.duration > 0) setDuration(live.duration);
+        });
+      } else if (cmd === 'play') togglePlay();
+      else if (cmd === 'pause') {
+        nativePause();
+        setIsPlaying(false);
+      } else if (cmd === 'next') playNextInternal(false);
       else if (cmd === 'prev') playPrevInternal();
       else if (cmd === 'seekto' && typeof value === 'number') {
-        audioEngine.seek(value);
+        nativeSeek(value);
         setCurrentTime(value);
       } else if (cmd === 'favorite' && stateRef.current.currentTrackId) {
         toggleFavoriteTrack(stateRef.current.currentTrackId);
       } else if (cmd === 'playlist' && typeof value === 'string') {
-        const listTracks =
-          value === 'all-songs'
-            ? stateRef.current.tracks
-            : (() => {
-                const pl = allPlaylists.find((p) => p.id === value);
-                if (!pl) return [];
-                return pl.trackIds
-                  .map((id) => stateRef.current.tracks.find((t) => t.id === id))
-                  .filter((t): t is MediaTrack => Boolean(t));
-              })();
-        if (listTracks.length > 0) {
-          playTrackInternal(listTracks[0], listTracks, false);
-        }
+        getNativePlaybackState().then((live) => {
+          if (live?.id) {
+            setCurrentTrackId(live.id);
+            setIsPlaying(live.isPlaying);
+          }
+        });
       }
     };
     return () => {
       delete window.__auraNativeCommand;
     };
-  }, [allPlaylists, playNextInternal, playPrevInternal, playTrackInternal, toggleFavoriteTrack, togglePlay]);
+  }, [playNextInternal, playPrevInternal, toggleFavoriteTrack, togglePlay]);
 
   const wipeAllData = useCallback(async () => {
     audioEngine.stopAndClear();
@@ -1720,14 +1788,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     playNext: () => playNextInternal(false),
     playPrev: playPrevInternal,
     seekTo: (time) => {
-      audioEngine.seek(time);
+      if (isNativeAndroid()) nativeSeek(time);
+      else audioEngine.seek(time);
       setCurrentTime(time);
     },
     toggleShuffle: () => setShuffle((s) => !s),
     cycleRepeat: () => setRepeat((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off')),
     setPlaybackSpeed: (rate) => {
       setPlaybackRate(rate);
-      audioEngine.setPlaybackRate(rate);
+      if (isNativeAndroid()) nativeSetSpeed(rate);
+      else audioEngine.setPlaybackRate(rate);
     },
     addToQueue: (track) => {
       setQueueIds((prev) => (prev.includes(track.id) ? prev : [...prev, track.id]));

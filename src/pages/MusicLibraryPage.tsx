@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { registerBackHandler } from '../services/nativeMedia';
+import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { TrackRow } from '../components/TrackRow';
 import { Artwork } from '../components/Artwork';
 import { formatBytes } from '../services/formatSupport';
@@ -45,6 +46,26 @@ export const MusicLibraryPage: React.FC = () => {
   const [sortAsc, setSortAsc] = useState(false);
   const [localQuery, setLocalQuery] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+
+  const MUSIC_TABS: SubTab[] = ['songs', 'albums', 'artists', 'folders', 'genres', 'duplicates'];
+  const libSwipe = useHorizontalSwipe({
+    threshold: 64,
+    edgeGuardPx: 30,
+    onSwipeLeft: () => {
+      if (selectedGroup) return;
+      const idx = MUSIC_TABS.indexOf(subTab);
+      const isRtl = document.documentElement.dir === 'rtl';
+      const next = isRtl ? idx - 1 : idx + 1;
+      if (next >= 0 && next < MUSIC_TABS.length) setSubTab(MUSIC_TABS[next]);
+    },
+    onSwipeRight: () => {
+      if (selectedGroup) return;
+      const idx = MUSIC_TABS.indexOf(subTab);
+      const isRtl = document.documentElement.dir === 'rtl';
+      const next = isRtl ? idx + 1 : idx - 1;
+      if (next >= 0 && next < MUSIC_TABS.length) setSubTab(MUSIC_TABS[next]);
+    },
+  });
 
   useEffect(() => {
     setSubTab(musicSubTabHint);
@@ -120,7 +141,7 @@ export const MusicLibraryPage: React.FC = () => {
   };
 
   return (
-    <div className="px-4 max-w-2xl mx-auto space-y-3.5 pb-6">
+    <div {...libSwipe.handlers} className="px-4 max-w-2xl mx-auto space-y-3.5 pb-6">
       <header
         className="flex items-center justify-between gap-2"
         style={{ paddingTop: 'max(14px, var(--safe-top))' }}

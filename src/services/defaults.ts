@@ -1,6 +1,6 @@
 import type { AppSettings, EqualizerPreset, PlayerStyle, Playlist, ThemePresetMeta } from '../types/media';
 
-export const APP_VERSION = '2.4.1';
+export const APP_VERSION = '2.5.0';
 export const DEVELOPER_NAME = 'Mohannad Gamal';
 
 export const THEME_PRESETS: ThemePresetMeta[] = [

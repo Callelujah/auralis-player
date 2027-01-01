@@ -25,6 +25,7 @@ import { ThemeVisualizer, RadialSpectrumRing } from './ThemeVisualizer';
 import { formatDuration } from '../services/formatSupport';
 import { PLAYER_STYLES } from '../services/defaults';
 import { registerBackHandler } from '../services/nativeMedia';
+import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import type { VisualizerStyle } from '../types/media';
 
 type PlayerPanel = 'art' | 'lyrics' | 'queue';
@@ -71,6 +72,15 @@ export const FullPlayer: React.FC = () => {
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
   const [sleepMenuOpen, setSleepMenuOpen] = useState(false);
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false);
+
+  const isRtl = settings.language === 'ar';
+  const artSwipe = useHorizontalSwipe({
+    onSwipeLeft: () => (isRtl ? playPrev() : playNext()),
+    onSwipeRight: () => (isRtl ? playNext() : playPrev()),
+    threshold: 58,
+    edgeGuardPx: 28,
+    trackOffset: true,
+  });
 
   useEffect(() => {
     if (!playerOpen) return;
@@ -364,9 +374,15 @@ export const FullPlayer: React.FC = () => {
       <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-between px-5 max-w-md mx-auto w-full pb-5">
         {panel === 'art' && (
           <div
-            className={`flex-1 flex flex-col items-center justify-center min-h-0 ${
+            {...artSwipe.handlers}
+            className={`flex-1 flex flex-col items-center justify-center min-h-0 touch-pan-y select-none ${
               style === 'large-art' ? 'justify-end pb-4' : ''
             }`}
+            style={{
+              transform: `translate3d(${artSwipe.dragX}px, 0, 0) rotate(${artSwipe.dragX * 0.04}deg)`,
+              opacity: Math.max(0.55, 1 - Math.abs(artSwipe.dragX) / 210),
+              transition: artSwipe.dragX === 0 ? 'transform 190ms cubic-bezier(0.22,1,0.36,1), opacity 190ms ease' : 'none',
+            }}
           >
             {style === 'large-art' ? (
               <div className="h-24" />

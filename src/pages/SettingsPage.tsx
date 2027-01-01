@@ -1213,7 +1213,7 @@ export const SettingsPage: React.FC = () => {
             <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-semibold text-[var(--text)]">Service Worker & App Shell</p>
-                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.4.1</p>
+                <p className="text-[11px] text-[var(--text-muted)]">Cache version: aura-v2.5.0</p>
               </div>
               <button
                 onClick={handleCheckUpdates}

@@ -86,6 +86,32 @@ interface AuraMediaBridge {
     artwork?: string;
   }) => Promise<void>;
   syncLibrary: (opts: { playlistsJson: string; tracksJson: string }) => Promise<void>;
+  playNativeTrack: (opts: {
+    id: string;
+    title: string;
+    artist: string;
+    album: string;
+    contentUri?: string;
+    dataPath?: string;
+    duration: number;
+    favorite: boolean;
+    artwork?: string;
+    startPosition?: number;
+    autoPlay?: boolean;
+  }) => Promise<{ ok: boolean }>;
+  pauseNative: () => Promise<void>;
+  resumeNative: () => Promise<void>;
+  seekNative: (opts: { position: number }) => Promise<void>;
+  setNativeSpeed: (opts: { speed: number }) => Promise<void>;
+  setNativeVolume: (opts: { volume: number }) => Promise<void>;
+  getNativePlaybackState: () => Promise<{
+    id: string;
+    isPlaying: boolean;
+    position: number;
+    duration: number;
+    favorite: boolean;
+    serviceActive: boolean;
+  }>;
 }
 
 declare global {
@@ -364,4 +390,74 @@ export function syncNativeLibrary(
       tracksJson: JSON.stringify(tracksObj),
     })
     .catch(() => {});
+}
+
+export async function nativePlayTrack(opts: {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  contentUri?: string;
+  dataPath?: string;
+  duration: number;
+  favorite: boolean;
+  artwork?: string;
+  startPosition?: number;
+  autoPlay?: boolean;
+}): Promise<boolean> {
+  const plugin = getNativeMediaPlugin();
+  if (!plugin || typeof plugin.playNativeTrack !== 'function') return false;
+  try {
+    const res = await plugin.playNativeTrack(opts);
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export function nativePause(): void {
+  const plugin = getNativeMediaPlugin();
+  if (!plugin || typeof plugin.pauseNative !== 'function') return;
+  plugin.pauseNative().catch(() => {});
+}
+
+export function nativeResume(): void {
+  const plugin = getNativeMediaPlugin();
+  if (!plugin || typeof plugin.resumeNative !== 'function') return;
+  plugin.resumeNative().catch(() => {});
+}
+
+export function nativeSeek(position: number): void {
+  const plugin = getNativeMediaPlugin();
+  if (!plugin || typeof plugin.seekNative !== 'function') return;
+  plugin.seekNative({ position }).catch(() => {});
+}
+
+export function nativeSetSpeed(speed: number): void {
+  const plugin = getNativeMediaPlugin();
+  if (!plugin || typeof plugin.setNativeSpeed !== 'function') return;
+  plugin.setNativeSpeed({ speed }).catch(() => {});
+}
+
+export function nativeSetVolume(volume: number): void {
+  const plugin = getNativeMediaPlugin();
+  if (!plugin || typeof plugin.setNativeVolume !== 'function') return;
+  plugin.setNativeVolume({ volume }).catch(() => {});
+}
+
+export async function getNativePlaybackState(): Promise<{
+  id: string;
+  isPlaying: boolean;
+  position: number;
+  duration: number;
+  favorite: boolean;
+  serviceActive: boolean;
+} | null> {
+  const plugin = getNativeMediaPlugin();
+  if (!plugin || typeof plugin.getNativePlaybackState !== 'function') return null;
+  try {
+    return await plugin.getNativePlaybackState();
+  } catch {
+    return null;
+  }
 }

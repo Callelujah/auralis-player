@@ -29,13 +29,14 @@ const config = {
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 900,
-      backgroundColor: '#090B12',
+      launchShowDuration: 0,
+      launchAutoHide: true,
+      backgroundColor: '#121318',
       showSpinner: false,
     },
     StatusBar: {
       style: 'DARK',
-      backgroundColor: '#090B12',
+      backgroundColor: '#121318',
     },
   },
 };

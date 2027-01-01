@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { registerBackHandler } from '../services/nativeMedia';
+import { useHorizontalSwipe } from '../hooks/useHorizontalSwipe';
 import { Artwork } from '../components/Artwork';
 import { TrackRow } from '../components/TrackRow';
 import { formatBytes, formatDuration } from '../services/formatSupport';
@@ -63,6 +64,24 @@ export const HomePage: React.FC = () => {
   const [sortAsc, setSortAsc] = useState(false);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+
+  const HOME_TABS: HomeTab[] = ['songs', 'videos', 'artists', 'albums'];
+  const homeSwipe = useHorizontalSwipe({
+    threshold: 64,
+    edgeGuardPx: 30,
+    onSwipeLeft: () => {
+      const idx = HOME_TABS.indexOf(homeTab);
+      const isRtl = document.documentElement.dir === 'rtl';
+      const next = isRtl ? idx - 1 : idx + 1;
+      if (next >= 0 && next < HOME_TABS.length) setHomeTab(HOME_TABS[next]);
+    },
+    onSwipeRight: () => {
+      const idx = HOME_TABS.indexOf(homeTab);
+      const isRtl = document.documentElement.dir === 'rtl';
+      const next = isRtl ? idx + 1 : idx - 1;
+      if (next >= 0 && next < HOME_TABS.length) setHomeTab(HOME_TABS[next]);
+    },
+  });
 
   // Android Back Button: close open menus -> return to Songs tab -> then let app minimize
   useEffect(() => {
@@ -246,7 +265,7 @@ export const HomePage: React.FC = () => {
   ];
 
   return (
-    <div className="px-4 max-w-2xl mx-auto space-y-4 pb-6">
+    <div {...homeSwipe.handlers} className="px-4 max-w-2xl mx-auto space-y-4 pb-6">
       {/* 1. Top Search & Quick Controls Bar */}
       <header
         className="relative flex items-center gap-2"
@@ -444,7 +463,7 @@ export const HomePage: React.FC = () => {
           SONGS TAB
           ============================ */}
       {homeTab === 'songs' && (
-        <section className="space-y-1.5">
+        <section key="home-songs" className="space-y-1.5 animate-tab-slide">
           {/* 4. Playback Action Strip */}
           <div className="flex items-center justify-between py-1">
             <button
@@ -568,7 +587,7 @@ export const HomePage: React.FC = () => {
           VIDEOS TAB
           ============================ */}
       {homeTab === 'videos' && (
-        <section className="space-y-2.5 pt-1">
+        <section key="home-videos" className="space-y-2.5 pt-1 animate-tab-slide">
           {visibleVideos.length === 0 ? (
             <div className="px-4 py-3.5 rounded-2xl surface-card flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -670,7 +689,7 @@ export const HomePage: React.FC = () => {
           ARTISTS TAB
           ============================ */}
       {homeTab === 'artists' && (
-        <section className="space-y-1 pt-1">
+        <section key="home-artists" className="space-y-1 pt-1 animate-tab-slide">
           {artists.length === 0 ? (
             <p className="py-8 text-center text-xs text-[var(--text-muted)]">
               Import music to browse artists.
@@ -706,7 +725,7 @@ export const HomePage: React.FC = () => {
           ALBUMS TAB
           ============================ */}
       {homeTab === 'albums' && (
-        <section className="pt-1">
+        <section key="home-albums" className="pt-1 animate-tab-slide">
           {albums.length === 0 ? (
             <p className="py-8 text-center text-xs text-[var(--text-muted)]">
               Import music to browse albums.

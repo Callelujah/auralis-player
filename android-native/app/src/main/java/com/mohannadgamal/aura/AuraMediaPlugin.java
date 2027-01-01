@@ -772,4 +772,122 @@ public class AuraMediaPlugin extends Plugin {
             call.resolve();
         }
     }
+
+    /**
+     * Primary Native Background Playback APIs (decoupled from Activity/WebView lifecycle).
+     * Audio keeps playing even when user swipes Aura away from Recents on POCO F6 / HyperOS!
+     */
+    @PluginMethod
+    public void playNativeTrack(PluginCall call) {
+        try {
+            AuraPlaybackState st = AuraPlaybackState.get(getContext());
+            st.currentTrackId = call.getString("id", st.currentTrackId);
+            st.title = call.getString("title", st.title);
+            st.artist = call.getString("artist", st.artist);
+            st.album = call.getString("album", st.album);
+            st.contentUri = call.getString("contentUri", "");
+            st.dataPath = call.getString("dataPath", "");
+            st.durationMs = Math.round(call.getDouble("duration", 0.0) * 1000.0);
+            st.isFavorite = Boolean.TRUE.equals(call.getBoolean("favorite", false));
+
+            String artDataUrl = call.getString("artwork", null);
+            if (artDataUrl != null) {
+                if (artDataUrl.startsWith("data:image") && artDataUrl.contains(",")) {
+                    try {
+                        byte[] bytes = Base64.decode(artDataUrl.substring(artDataUrl.indexOf(',') + 1), Base64.DEFAULT);
+                        st.saveArtwork(getContext(), bytes);
+                    } catch (Exception ignored) {
+                        st.saveArtwork(getContext(), null);
+                    }
+                } else if (artDataUrl.isEmpty()) {
+                    st.saveArtwork(getContext(), null);
+                }
+            }
+            st.saveState(getContext());
+
+            long startPosMs = Math.round(call.getDouble("startPosition", 0.0) * 1000.0);
+            boolean autoPlay = Boolean.TRUE.equals(call.getBoolean("autoPlay", true));
+
+            Intent svc = new Intent(getContext(), AuraMediaService.class)
+                .setAction(AuraMediaService.ACTION_PLAY_TRACK)
+                .putExtra("startPosMs", startPosMs)
+                .putExtra("autoPlay", autoPlay);
+            if (autoPlay && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(svc);
+            } else {
+                getContext().startService(svc);
+            }
+            call.resolve(new JSObject().put("ok", true));
+        } catch (Exception e) {
+            call.resolve(new JSObject().put("ok", false));
+        }
+    }
+
+    @PluginMethod
+    public void pauseNative(PluginCall call) {
+        Intent svc = new Intent(getContext(), AuraMediaService.class)
+            .setAction(AuraMediaService.ACTION_PAUSE);
+        getContext().startService(svc);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void resumeNative(PluginCall call) {
+        Intent svc = new Intent(getContext(), AuraMediaService.class)
+            .setAction(AuraMediaService.ACTION_PLAY);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getContext().startForegroundService(svc);
+        } else {
+            getContext().startService(svc);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void seekNative(PluginCall call) {
+        long posMs = Math.round(call.getDouble("position", 0.0) * 1000.0);
+        Intent svc = new Intent(getContext(), AuraMediaService.class)
+            .setAction(AuraMediaService.ACTION_SEEK)
+            .putExtra("posMs", posMs);
+        getContext().startService(svc);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setNativeSpeed(PluginCall call) {
+        float speed = call.getFloat("speed", 1.0f);
+        Intent svc = new Intent(getContext(), AuraMediaService.class)
+            .setAction(AuraMediaService.ACTION_SPEED)
+            .putExtra("speed", speed);
+        getContext().startService(svc);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setNativeVolume(PluginCall call) {
+        float vol = call.getFloat("volume", 1.0f);
+        Intent svc = new Intent(getContext(), AuraMediaService.class)
+            .setAction(AuraMediaService.ACTION_VOLUME)
+            .putExtra("volume", vol);
+        getContext().startService(svc);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getNativePlaybackState(PluginCall call) {
+        AuraPlaybackState st = AuraPlaybackState.get(getContext());
+        AuraMediaService svc = AuraMediaService.getInstance();
+        boolean playing = svc != null ? svc.isActuallyPlaying() : false;
+        long posMs = svc != null ? svc.getActualPositionMs() : st.positionMs;
+        long durMs = svc != null ? svc.getActualDurationMs() : st.durationMs;
+
+        JSObject ret = new JSObject();
+        ret.put("id", st.currentTrackId);
+        ret.put("isPlaying", playing);
+        ret.put("position", posMs / 1000.0);
+        ret.put("duration", durMs / 1000.0);
+        ret.put("favorite", st.isFavorite);
+        ret.put("serviceActive", svc != null);
+        call.resolve(ret);
+    }
 }
